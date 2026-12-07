@@ -30,6 +30,8 @@ import {
   isBootstrappedAdminEmail,
 } from '../lib/firebase';
 
+export type StudentExamTier = 'none' | 'junior' | 'senior';
+
 export interface StudentProfileData {
   uid: string;
   enrollmentId: string;
@@ -39,6 +41,7 @@ export interface StudentProfileData {
   batch: string;
   active: boolean;
   examEligible: boolean;
+  examTier: StudentExamTier;
 }
 
 export interface EnrollmentRecord {
@@ -49,6 +52,7 @@ export interface EnrollmentRecord {
   batch: string;
   active: boolean;
   examEligible: boolean;
+  examTier: StudentExamTier;
 }
 
 interface FirebaseAuthContextValue {
@@ -146,6 +150,14 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
         if (!enrollSnap.empty) {
           const d = enrollSnap.docs[0];
           const data = d.data();
+          const resolvedTier: StudentExamTier =
+            data.examTier === 'junior' || data.examTier === 'senior'
+              ? data.examTier
+              : data.examTier === 'none'
+              ? 'none'
+              : Boolean(data.examEligible)
+              ? 'junior'
+              : 'none';
           matchedEnrollment = {
             id: d.id,
             studentEmail: String(data.studentEmail),
@@ -153,7 +165,8 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
             assignedLevel: Number(data.assignedLevel),
             batch: String(data.batch),
             active: Boolean(data.active),
-            examEligible: Boolean(data.examEligible),
+            examEligible: resolvedTier !== 'none',
+            examTier: resolvedTier,
           };
         }
       } catch (err) {
@@ -179,6 +192,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
               batch: matchedEnrollment.batch,
               active: matchedEnrollment.active,
               examEligible: matchedEnrollment.examEligible,
+              examTier: matchedEnrollment.examTier,
             };
             await setDoc(profileRef, {
               ...newProfile,
@@ -188,11 +202,19 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
             setStudentProfile(newProfile);
           } else if (profileSnap.exists()) {
             const p = profileSnap.data();
+            const existingTier: StudentExamTier =
+              p.examTier === 'junior' || p.examTier === 'senior' || p.examTier === 'none'
+                ? p.examTier
+                : Boolean(p.examEligible)
+                ? 'junior'
+                : 'none';
             const needsSync =
               Number(p.level) !== matchedEnrollment.assignedLevel ||
               String(p.batch) !== matchedEnrollment.batch ||
               Boolean(p.active) !== matchedEnrollment.active ||
-              Boolean(p.examEligible) !== matchedEnrollment.examEligible;
+              Boolean(p.examEligible) !== matchedEnrollment.examEligible ||
+              p.examTier !== matchedEnrollment.examTier ||
+              existingTier !== matchedEnrollment.examTier;
 
             if (needsSync && String(p.enrollmentId) === matchedEnrollment.id) {
               await updateDoc(profileRef, {
@@ -204,6 +226,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
                 batch: matchedEnrollment.batch,
                 active: matchedEnrollment.active,
                 examEligible: matchedEnrollment.examEligible,
+                examTier: matchedEnrollment.examTier,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -217,6 +240,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
               batch: matchedEnrollment.batch,
               active: matchedEnrollment.active,
               examEligible: matchedEnrollment.examEligible,
+              examTier: matchedEnrollment.examTier,
             });
           } else {
             setStudentProfile(null);

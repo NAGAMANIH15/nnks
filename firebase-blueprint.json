@@ -52,6 +52,11 @@
           "type": "boolean",
           "description": "True when student is registered for Karnataka State Bharatanatyam examinations."
         },
+        "examTier": {
+          "type": "string",
+          "enum": ["none", "junior", "senior"],
+          "description": "Specific exam cohort for the student (none, junior, or senior)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -118,6 +123,11 @@
           "type": "boolean",
           "description": "Synchronized flag indicating whether the student can access exam-only preparation notes."
         },
+        "examTier": {
+          "type": "string",
+          "enum": ["none", "junior", "senior"],
+          "description": "Synchronized exam track (none, junior, or senior) restricting exam-only notes."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -176,6 +186,11 @@
           "type": "boolean",
           "description": "When true, study notes and PDFs are restricted strictly to exam-eligible students."
         },
+        "examTier": {
+          "type": "string",
+          "enum": ["none", "junior", "senior", "both"],
+          "description": "Exam audience tier: none (all students), junior, senior, or both."
+        },
         "authorId": {
           "type": "string",
           "minLength": 1,
@@ -213,6 +228,11 @@
         "examOnly": {
           "type": "boolean",
           "description": "Enforces exam-student-only access in Firestore rules alongside level gating."
+        },
+        "examTier": {
+          "type": "string",
+          "enum": ["none", "junior", "senior", "both"],
+          "description": "Enforces Junior vs Senior exam cohort access in Firestore rules."
         },
         "studyNotes": {
           "type": "string",
