@@ -48,6 +48,10 @@
         "active": {
           "type": "boolean"
         },
+        "examEligible": {
+          "type": "boolean",
+          "description": "True when student is registered for Karnataka State Bharatanatyam examinations."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -110,6 +114,10 @@
         "active": {
           "type": "boolean"
         },
+        "examEligible": {
+          "type": "boolean",
+          "description": "Synchronized flag indicating whether the student can access exam-only preparation notes."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -164,6 +172,10 @@
         "published": {
           "type": "boolean"
         },
+        "examOnly": {
+          "type": "boolean",
+          "description": "When true, study notes and PDFs are restricted strictly to exam-eligible students."
+        },
         "authorId": {
           "type": "string",
           "minLength": 1,
@@ -197,6 +209,10 @@
       "properties": {
         "level": {
           "type": "integer"
+        },
+        "examOnly": {
+          "type": "boolean",
+          "description": "Enforces exam-student-only access in Firestore rules alongside level gating."
         },
         "studyNotes": {
           "type": "string",

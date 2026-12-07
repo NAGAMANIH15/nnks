@@ -51,13 +51,14 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'studentEmail', 'studentName', 'assignedLevel', 'batch',
-          'active', 'createdAt', 'updatedAt', 'createdBy'
+          'active', 'examEligible', 'createdAt', 'updatedAt', 'createdBy'
         ]) &&
         data.studentEmail is string && data.studentEmail.size() >= 5 && data.studentEmail.size() <= 200 &&
         data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 120 &&
         data.assignedLevel is int && data.assignedLevel >= 1 && data.assignedLevel <= 12 &&
         data.batch is string && data.batch.size() >= 3 && data.batch.size() <= 80 &&
         data.active is bool &&
+        (!('examEligible' in data) || data.examEligible is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.createdBy is string && data.createdBy == request.auth.uid;
@@ -70,7 +71,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'uid', 'enrollmentId', 'email', 'displayName',
-          'level', 'batch', 'active', 'createdAt', 'updatedAt'
+          'level', 'batch', 'active', 'examEligible', 'createdAt', 'updatedAt'
         ]) &&
         data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
         isValidId(data.enrollmentId) &&
@@ -79,6 +80,7 @@ service cloud.firestore {
         data.level is int && data.level >= 1 && data.level <= 12 &&
         data.batch is string && data.batch.size() >= 1 && data.batch.size() <= 80 &&
         data.active is bool &&
+        (!('examEligible' in data) || data.examEligible is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -90,7 +92,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'title', 'level', 'phaseLabel', 'summary', 'hasPdf',
-          'pdfFileName', 'published', 'authorId', 'createdAt', 'updatedAt'
+          'pdfFileName', 'published', 'examOnly', 'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
         data.level is int && data.level >= 1 && data.level <= 12 &&
@@ -99,6 +101,7 @@ service cloud.firestore {
         data.hasPdf is bool &&
         (!('pdfFileName' in data) || (data.pdfFileName is string && data.pdfFileName.size() <= 160)) &&
         data.published is bool &&
+        (!('examOnly' in data) || data.examOnly is bool) &&
         data.authorId is string && data.authorId == request.auth.uid &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -107,10 +110,11 @@ service cloud.firestore {
     function isValidTextbookContent(data) {
       return data.keys().hasAll(['level', 'studyNotes', 'pdfChunkCount', 'authorId', 'updatedAt']) &&
         data.keys().hasOnly([
-          'level', 'studyNotes', 'externalUrl', 'pdfChunkCount',
+          'level', 'examOnly', 'studyNotes', 'externalUrl', 'pdfChunkCount',
           'pdfFileName', 'authorId', 'updatedAt'
         ]) &&
         data.level is int && data.level >= 1 && data.level <= 12 &&
+        (!('examOnly' in data) || data.examOnly is bool) &&
         data.studyNotes is string && data.studyNotes.size() <= 40000 &&
         (!('externalUrl' in data) || (data.externalUrl is string && data.externalUrl.size() <= 500)) &&
         data.pdfChunkCount is int && data.pdfChunkCount >= 0 && data.pdfChunkCount <= 8 &&
@@ -161,11 +165,30 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
-    function studentCanReadLevel(bookLevel) {
+    function enrollmentIsExamEligible(enrollData) {
+      return ('examEligible' in enrollData) && enrollData.examEligible == true;
+    }
+
+    function profileMatchesExamFlag(profData, enrollData) {
+      return (
+        (!('examEligible' in profData) && !enrollmentIsExamEligible(enrollData)) ||
+        (('examEligible' in profData) && profData.examEligible == enrollmentIsExamEligible(enrollData))
+      );
+    }
+
+    function studentCanReadBook(contentData) {
       return isVerifiedUser() &&
         exists(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.active == true &&
-        bookLevel <= get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.level;
+        contentData.level <= get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.level &&
+        (
+          !('examOnly' in contentData) ||
+          contentData.examOnly == false ||
+          (
+            ('examEligible' in get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data) &&
+            get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.examEligible == true
+          )
+        );
     }
 
     // --- Collection Rules ---
@@ -196,7 +219,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().createdBy == existing().createdBy &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'studentEmail', 'studentName', 'assignedLevel', 'batch', 'active', 'updatedAt'
+          'studentEmail', 'studentName', 'assignedLevel', 'batch', 'active', 'examEligible', 'updatedAt'
         ]);
       allow delete: if isValidId(enrollmentId) && isAdmin();
     }
@@ -221,7 +244,8 @@ service cloud.firestore {
             get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.active == true &&
             get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.studentEmail == request.auth.token.email &&
             incoming().level == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.assignedLevel &&
-            incoming().batch == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.batch
+            incoming().batch == get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data.batch &&
+            profileMatchesExamFlag(incoming(), get(/databases/$(database)/documents/enrollments/$(incoming().enrollmentId)).data)
           )
         );
       allow update: if isValidId(userId) &&
@@ -232,19 +256,20 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'level', 'batch', 'active', 'updatedAt', 'enrollmentId', 'email'
+              'displayName', 'level', 'batch', 'active', 'examEligible', 'updatedAt', 'enrollmentId', 'email'
             ])) ||
           (request.auth.uid == userId &&
             incoming().enrollmentId == existing().enrollmentId &&
             incoming().email == existing().email &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'level', 'batch', 'active', 'updatedAt'
+              'displayName', 'level', 'batch', 'active', 'examEligible', 'updatedAt'
             ]) &&
             exists(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)) &&
             get(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)).data.studentEmail == request.auth.token.email &&
             incoming().level == get(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)).data.assignedLevel &&
             incoming().batch == get(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)).data.batch &&
-            incoming().active == get(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)).data.active)
+            incoming().active == get(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)).data.active &&
+            profileMatchesExamFlag(incoming(), get(/databases/$(database)/documents/enrollments/$(existing().enrollmentId)).data))
         );
       allow delete: if isValidId(userId) && isAdmin();
     }
@@ -268,7 +293,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().authorId == existing().authorId &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'level', 'phaseLabel', 'summary', 'hasPdf', 'pdfFileName', 'published', 'updatedAt'
+          'title', 'level', 'phaseLabel', 'summary', 'hasPdf', 'pdfFileName', 'published', 'examOnly', 'updatedAt'
         ]);
       allow delete: if isValidId(bookId) && isAdmin();
     }
@@ -276,7 +301,7 @@ service cloud.firestore {
     match /textbookContent/{bookId} {
       allow get: if isValidId(bookId) && (
         isAdmin() ||
-        studentCanReadLevel(existing().level)
+        studentCanReadBook(existing())
       );
       allow list: if isAdmin();
       allow create: if isValidId(bookId) &&
@@ -290,7 +315,7 @@ service cloud.firestore {
         incoming().authorId == existing().authorId &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'level', 'studyNotes', 'externalUrl', 'pdfChunkCount', 'pdfFileName', 'updatedAt'
+          'level', 'examOnly', 'studyNotes', 'externalUrl', 'pdfChunkCount', 'pdfFileName', 'updatedAt'
         ]);
       allow delete: if isValidId(bookId) && isAdmin();
 
@@ -298,7 +323,7 @@ service cloud.firestore {
         allow get: if isValidId(bookId) && isValidId(chunkId) && (
           isAdmin() || (
             exists(/databases/$(database)/documents/textbookContent/$(bookId)) &&
-            studentCanReadLevel(get(/databases/$(database)/documents/textbookContent/$(bookId)).data.level)
+            studentCanReadBook(get(/databases/$(database)/documents/textbookContent/$(bookId)).data)
           )
         );
         allow list: if isAdmin();

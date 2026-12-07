@@ -62,6 +62,7 @@ interface CatalogBook {
   hasPdf: boolean;
   pdfFileName?: string;
   published: boolean;
+  examOnly: boolean;
 }
 
 interface OpenedBookContent {
@@ -90,6 +91,7 @@ interface GuruEnrollment {
   assignedLevel: number;
   batch: string;
   active: boolean;
+  examEligible: boolean;
 }
 
 interface InquiryItem {
@@ -152,6 +154,7 @@ export const PortalSection: React.FC = () => {
   const [bookNotes, setBookNotes] = useState('');
   const [bookExternalUrl, setBookExternalUrl] = useState('');
   const [bookPdfFile, setBookPdfFile] = useState<File | null>(null);
+  const [bookExamOnly, setBookExamOnly] = useState(false);
   const [bookSaving, setBookSaving] = useState(false);
 
   // Photo Upload Form
@@ -169,7 +172,12 @@ export const PortalSection: React.FC = () => {
   const [stuName, setStuName] = useState('');
   const [stuLevel, setStuLevel] = useState(1);
   const [stuBatch, setStuBatch] = useState(WEEKLY_COMBINATIONS[0]);
+  const [stuExamEligible, setStuExamEligible] = useState(false);
   const [stuSaving, setStuSaving] = useState(false);
+
+  // Filters
+  const [rosterFilter, setRosterFilter] = useState<'all' | 'exam'>('all');
+  const [libraryFilter, setLibraryFilter] = useState<'all' | 'exam'>('all');
 
   // Listen to textbookCatalog when signed in & verified
   useEffect(() => {
@@ -197,6 +205,7 @@ export const PortalSection: React.FC = () => {
               hasPdf: Boolean(data.hasPdf),
               pdfFileName: data.pdfFileName ? String(data.pdfFileName) : undefined,
               published: Boolean(data.published),
+              examOnly: Boolean(data.examOnly),
             };
           })
           .sort((a, b) => a.level - b.level);
@@ -254,6 +263,7 @@ export const PortalSection: React.FC = () => {
               assignedLevel: Number(data.assignedLevel),
               batch: String(data.batch),
               active: Boolean(data.active),
+              examEligible: Boolean(data.examEligible),
             };
           })
         );
@@ -384,6 +394,7 @@ export const PortalSection: React.FC = () => {
         summary,
         hasPdf: pdfChunks.length > 0,
         published: true,
+        examOnly: bookExamOnly,
         authorId: user.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -400,6 +411,7 @@ export const PortalSection: React.FC = () => {
 
       const contentPayload: Record<string, unknown> = {
         level: bookLevel,
+        examOnly: bookExamOnly,
         studyNotes: studyNotes || summary,
         pdfChunkCount: pdfChunks.length,
         authorId: user.uid,
@@ -437,7 +449,10 @@ export const PortalSection: React.FC = () => {
       setBookNotes('');
       setBookExternalUrl('');
       setBookPdfFile(null);
-      setPortalStatusMsg(`Published "${title}" for Level ${bookLevel}.`);
+      setBookExamOnly(false);
+      setPortalStatusMsg(
+        `Published "${title}" for Level ${bookLevel}${bookExamOnly ? ' (Exam Students Only)' : ''}.`
+      );
     } catch (err) {
       setPortalErrorMsg(err instanceof Error ? err.message : 'Failed to publish textbook.');
     } finally {
@@ -566,6 +581,7 @@ export const PortalSection: React.FC = () => {
         assignedLevel: stuLevel,
         batch: stuBatch,
         active: true,
+        examEligible: stuExamEligible,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
         createdBy: user.uid,
@@ -573,8 +589,11 @@ export const PortalSection: React.FC = () => {
 
       setStuEmail('');
       setStuName('');
+      setStuExamEligible(false);
       setPortalStatusMsg(
-        `Registered ${cleanName} (${normalizedEmail}) for Level ${stuLevel}.`
+        `Registered ${cleanName} (${normalizedEmail}) for Level ${stuLevel}${
+          stuExamEligible ? ' as an Exam Student' : ''
+        }.`
       );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `enrollments/${enrollId}`);
@@ -603,6 +622,24 @@ export const PortalSection: React.FC = () => {
         active: !item.active,
         updatedAt: serverTimestamp(),
       });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `enrollments/${item.id}`);
+    }
+  };
+
+  const handleToggleStudentExam = async (item: GuruEnrollment) => {
+    if (!isAdmin) return;
+    const nextExam = !item.examEligible;
+    try {
+      await updateDoc(doc(db, 'enrollments', item.id), {
+        examEligible: nextExam,
+        updatedAt: serverTimestamp(),
+      });
+      setPortalStatusMsg(
+        nextExam
+          ? `${item.studentName} marked as an Exam Student.`
+          : `${item.studentName} moved to Regular student access.`
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `enrollments/${item.id}`);
     }
@@ -652,6 +689,13 @@ export const PortalSection: React.FC = () => {
   };
 
   const effectiveLevel = isAdmin ? 12 : studentProfile?.active ? studentProfile.level : 0;
+  const isExamEligible = isAdmin || Boolean(studentProfile?.active && studentProfile.examEligible);
+  const examStudentCount = enrollments.filter((e) => e.examEligible).length;
+  const filteredEnrollments =
+    rosterFilter === 'exam' ? enrollments.filter((e) => e.examEligible) : enrollments;
+  const visibleCatalogBooks = catalogBooks
+    .filter((book) => isAdmin || !book.examOnly || isExamEligible)
+    .filter((book) => (libraryFilter === 'exam' ? book.examOnly : true));
 
   return (
     <div className="space-y-12">
@@ -905,7 +949,9 @@ export const PortalSection: React.FC = () => {
                 {isAdmin
                   ? 'Guru & Administrator Workspace'
                   : studentProfile
-                  ? `Registered Student · Level ${studentProfile.level}`
+                  ? `Registered Student · Level ${studentProfile.level}${
+                      studentProfile.examEligible ? ' · Exam Student' : ''
+                    }`
                   : 'Account Signed In'}
               </p>
               <h3 className="mt-1 font-serif text-2xl font-semibold text-[#1C1917]">
@@ -1086,6 +1132,26 @@ export const PortalSection: React.FC = () => {
                       </div>
                     </div>
 
+                    <label
+                      htmlFor="book-exam-only"
+                      className="flex cursor-pointer items-start gap-3 border border-[#E5DDD0] bg-[#FAF7F2] p-3.5"
+                    >
+                      <input
+                        id="book-exam-only"
+                        type="checkbox"
+                        checked={bookExamOnly}
+                        onChange={(e) => setBookExamOnly(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-[#7F1D1D]"
+                      />
+                      <span className="text-xs leading-relaxed text-[#57534E]">
+                        <strong className="block text-[#1C1917]">
+                          Exam Students Only (Karnataka State Exam Prep)
+                        </strong>
+                        Restrict these notes and PDF strictly to students marked as Exam Students
+                        (choose Level 1 to share with all exam students across levels).
+                      </span>
+                    </label>
+
                     <button
                       type="submit"
                       disabled={bookSaving}
@@ -1110,9 +1176,16 @@ export const PortalSection: React.FC = () => {
                         {catalogBooks.map((b) => (
                           <li key={b.id} className="flex items-start justify-between gap-4 p-4">
                             <div>
-                              <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#92400E] tabular-nums">
-                                Level {b.level} · {b.phaseLabel}
-                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-xs font-medium uppercase tracking-[0.14em] text-[#92400E] tabular-nums">
+                                  Level {b.level} · {b.phaseLabel}
+                                </p>
+                                {b.examOnly && (
+                                  <span className="border border-[#7F1D1D]/40 bg-[#7F1D1D]/5 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#7F1D1D]">
+                                    Exam Students Only
+                                  </span>
+                                )}
+                              </div>
                               <p className="mt-1 font-serif text-lg font-semibold text-[#1C1917]">
                                 {b.title}
                               </p>
@@ -1350,6 +1423,26 @@ export const PortalSection: React.FC = () => {
                       </div>
                     </div>
 
+                    <label
+                      htmlFor="stu-exam-eligible"
+                      className="flex cursor-pointer items-start gap-3 border border-[#E5DDD0] bg-[#FAF7F2] p-3.5"
+                    >
+                      <input
+                        id="stu-exam-eligible"
+                        type="checkbox"
+                        checked={stuExamEligible}
+                        onChange={(e) => setStuExamEligible(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-[#7F1D1D]"
+                      />
+                      <span className="text-xs leading-relaxed text-[#57534E]">
+                        <strong className="block text-[#1C1917]">
+                          Exam Student (Taking Exams)
+                        </strong>
+                        Unlocks exam-only preparation notes and PDFs in addition to regular level
+                        textbooks.
+                      </span>
+                    </label>
+
                     <button
                       type="submit"
                       disabled={stuSaving}
@@ -1368,12 +1461,41 @@ export const PortalSection: React.FC = () => {
                   </form>
 
                   <div className="space-y-4 lg:col-span-7">
-                    <h4 className="font-serif text-2xl font-semibold text-[#1C1917]">
-                      Authorized Student Roster ({enrollments.length})
-                    </h4>
-                    {enrollments.length === 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h4 className="font-serif text-2xl font-semibold text-[#1C1917]">
+                        Authorized Student Roster ({enrollments.length})
+                      </h4>
+                      <div className="flex border border-[#E5DDD0] bg-[#F2ECE2] p-1 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setRosterFilter('all')}
+                          className={`px-3 py-1.5 font-medium transition-colors ${
+                            rosterFilter === 'all'
+                              ? 'bg-white text-[#7F1D1D] shadow-xs'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          All ({enrollments.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRosterFilter('exam')}
+                          className={`px-3 py-1.5 font-medium transition-colors ${
+                            rosterFilter === 'exam'
+                              ? 'bg-white text-[#7F1D1D] shadow-xs'
+                              : 'text-[#57534E] hover:text-[#1C1917]'
+                          }`}
+                        >
+                          Exam Students ({examStudentCount})
+                        </button>
+                      </div>
+                    </div>
+
+                    {filteredEnrollments.length === 0 ? (
                       <p className="border border-[#E5DDD0] bg-[#FAF7F2] p-6 text-sm text-[#57534E]">
-                        No students registered yet.
+                        {rosterFilter === 'exam'
+                          ? 'No students are marked as Exam Students yet. Mark any student below to grant exam-note access.'
+                          : 'No students registered yet.'}
                       </p>
                     ) : (
                       <div className="overflow-x-auto border border-[#E5DDD0]">
@@ -1382,12 +1504,13 @@ export const PortalSection: React.FC = () => {
                             <tr>
                               <th className="px-4 py-3 font-medium">Student</th>
                               <th className="px-4 py-3 font-medium">Level</th>
+                              <th className="px-4 py-3 font-medium">Exam</th>
                               <th className="px-4 py-3 font-medium">Status</th>
                               <th className="px-4 py-3 text-right font-medium">Actions</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#E5DDD0]">
-                            {enrollments.map((item) => (
+                            {filteredEnrollments.map((item) => (
                               <tr key={item.id}>
                                 <td className="px-4 py-3">
                                   <p className="font-medium text-[#1C1917]">{item.studentName}</p>
@@ -1408,6 +1531,19 @@ export const PortalSection: React.FC = () => {
                                       </option>
                                     ))}
                                   </select>
+                                </td>
+                                <td className="px-4 py-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleToggleStudentExam(item)}
+                                    className={`border px-2.5 py-1 text-xs font-medium whitespace-nowrap ${
+                                      item.examEligible
+                                        ? 'border-[#7F1D1D]/40 bg-[#7F1D1D]/5 text-[#7F1D1D]'
+                                        : 'border-[#E5DDD0] bg-[#FAF7F2] text-[#57534E] hover:border-[#7F1D1D]'
+                                    }`}
+                                  >
+                                    {item.examEligible ? 'Exam Student' : 'Regular'}
+                                  </button>
                                 </td>
                                 <td className="px-4 py-3">
                                   <button
@@ -1514,39 +1650,73 @@ export const PortalSection: React.FC = () => {
 
           {(isAdmin || (studentProfile && studentProfile.active)) && (
             <section aria-labelledby="library-heading" className="space-y-6">
-              <div className="flex flex-col gap-2 border-b border-[#E5DDD0] pb-4 sm:flex-row sm:items-baseline sm:justify-between">
+              <div className="flex flex-col gap-3 border-b border-[#E5DDD0] pb-4 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                   <h3 id="library-heading" className="font-serif text-2xl font-semibold text-[#1C1917]">
                     Nrutya Noopura Chintana · Textbooks
                   </h3>
                   <p className="mt-1 text-sm text-[#57534E]">
                     {isAdmin
-                      ? 'Previewing all 12 levels as Guru'
-                      : `Unlocked for Levels 1 through ${effectiveLevel}`}
+                      ? 'Previewing all 12 levels and exam-only notes as Guru'
+                      : `Unlocked for Levels 1 through ${effectiveLevel}${
+                          isExamEligible ? ' · Includes Exam Preparation Notes' : ''
+                        }`}
                   </p>
                 </div>
+
+                {isExamEligible && (
+                  <div className="flex border border-[#E5DDD0] bg-[#F2ECE2] p-1 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => setLibraryFilter('all')}
+                      className={`px-3 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                        libraryFilter === 'all'
+                          ? 'bg-white text-[#7F1D1D] shadow-xs'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      All Materials
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLibraryFilter('exam')}
+                      className={`px-3 py-1.5 font-medium transition-colors whitespace-nowrap ${
+                        libraryFilter === 'exam'
+                          ? 'bg-white text-[#7F1D1D] shadow-xs'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      Exam Prep Only
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {catalogBooks.length === 0 ? (
+              {visibleCatalogBooks.length === 0 ? (
                 <div className="border border-[#E5DDD0] bg-white p-8 text-sm text-[#57534E]">
-                  No textbooks have been published yet. Check back soon as Nrutya Noopura Chintana
-                  materials are uploaded.
+                  {libraryFilter === 'exam'
+                    ? 'No exam-only preparation notes have been published yet.'
+                    : 'No textbooks have been published yet. Check back soon as Nrutya Noopura Chintana materials are uploaded.'}
                 </div>
               ) : (
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                  {catalogBooks.map((book) => {
-                    const isUnlocked = isAdmin || book.level <= effectiveLevel;
+                  {visibleCatalogBooks.map((book) => {
+                    const isUnlocked =
+                      isAdmin ||
+                      (book.level <= effectiveLevel && (!book.examOnly || isExamEligible));
                     return (
                       <article
                         key={book.id}
                         className="flex flex-col justify-between border border-[#E5DDD0] bg-white p-6"
                       >
                         <div>
-                          <div className="flex items-baseline justify-between border-b border-[#E5DDD0] pb-3">
+                          <div className="flex items-baseline justify-between gap-2 border-b border-[#E5DDD0] pb-3">
                             <span className="text-xs font-medium uppercase tracking-[0.14em] text-[#92400E] tabular-nums">
                               Level {book.level}
                             </span>
-                            <span className="text-xs text-[#57534E]">{book.phaseLabel}</span>
+                            <span className="text-xs text-[#57534E]">
+                              {book.examOnly ? 'Exam Prep Only' : book.phaseLabel}
+                            </span>
                           </div>
                           <h4 className="mt-4 font-serif text-2xl font-semibold text-[#1C1917]">
                             {book.title}
@@ -1572,7 +1742,11 @@ export const PortalSection: React.FC = () => {
                           ) : (
                             <div className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 border border-[#E5DDD0] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#57534E] tabular-nums">
                               <Lock size={14} aria-hidden="true" />
-                              <span>Unlocks at Level {book.level}</span>
+                              <span>
+                                {book.examOnly && !isExamEligible
+                                  ? 'Exam Students Only'
+                                  : `Unlocks at Level ${book.level}`}
+                              </span>
                             </div>
                           )}
                         </div>

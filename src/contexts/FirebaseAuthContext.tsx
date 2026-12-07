@@ -38,6 +38,7 @@ export interface StudentProfileData {
   level: number;
   batch: string;
   active: boolean;
+  examEligible: boolean;
 }
 
 export interface EnrollmentRecord {
@@ -47,6 +48,7 @@ export interface EnrollmentRecord {
   assignedLevel: number;
   batch: string;
   active: boolean;
+  examEligible: boolean;
 }
 
 interface FirebaseAuthContextValue {
@@ -72,11 +74,18 @@ const FirebaseAuthContext = createContext<FirebaseAuthContextValue | null>(null)
 function formatAuthError(error: unknown): string {
   if (error && typeof error === 'object' && 'code' in error) {
     const code = String((error as { code: string }).code);
+    if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return `Domain "${host}" is not yet in Firebase Authorized Domains. In Firebase Console (project gen-lang-client-0762578551), open Authentication -> Settings -> Authorized domains and add: ${host}`;
+    }
+    if (code === 'auth/popup-blocked') {
+      return 'The Google sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+    }
     if (code === 'auth/popup-closed-by-user') {
       return 'Sign-in window was closed before completing.';
     }
     if (code === 'auth/operation-not-allowed') {
-      return 'Email & Password sign-in is not yet enabled in your Firebase Console. You can sign in immediately with Google, or enable Email/Password under Authentication -> Sign-in method in Firebase Console.';
+      return 'This sign-in method is not enabled yet in Firebase Console. Open Authentication -> Sign-in method in project gen-lang-client-0762578551 and enable Google (and Email/Password if needed).';
     }
     if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
       return 'Invalid email or password. Please check your credentials and try again.';
@@ -144,6 +153,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
             assignedLevel: Number(data.assignedLevel),
             batch: String(data.batch),
             active: Boolean(data.active),
+            examEligible: Boolean(data.examEligible),
           };
         }
       } catch (err) {
@@ -168,6 +178,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
               level: matchedEnrollment.assignedLevel,
               batch: matchedEnrollment.batch,
               active: matchedEnrollment.active,
+              examEligible: matchedEnrollment.examEligible,
             };
             await setDoc(profileRef, {
               ...newProfile,
@@ -180,7 +191,8 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
             const needsSync =
               Number(p.level) !== matchedEnrollment.assignedLevel ||
               String(p.batch) !== matchedEnrollment.batch ||
-              Boolean(p.active) !== matchedEnrollment.active;
+              Boolean(p.active) !== matchedEnrollment.active ||
+              Boolean(p.examEligible) !== matchedEnrollment.examEligible;
 
             if (needsSync && String(p.enrollmentId) === matchedEnrollment.id) {
               await updateDoc(profileRef, {
@@ -191,6 +203,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
                 level: matchedEnrollment.assignedLevel,
                 batch: matchedEnrollment.batch,
                 active: matchedEnrollment.active,
+                examEligible: matchedEnrollment.examEligible,
                 updatedAt: serverTimestamp(),
               });
             }
@@ -203,6 +216,7 @@ export const FirebaseAuthProvider: React.FC<{ children: React.ReactNode }> = ({ 
               level: matchedEnrollment.assignedLevel,
               batch: matchedEnrollment.batch,
               active: matchedEnrollment.active,
+              examEligible: matchedEnrollment.examEligible,
             });
           } else {
             setStudentProfile(null);
