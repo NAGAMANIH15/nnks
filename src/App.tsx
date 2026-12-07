@@ -3,7 +3,7 @@ import { Menu, X } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FirebaseAuthProvider } from './contexts/FirebaseAuthContext';
-import { CHINTANA_INITIATIVE, INSTITUTION_INFO, NAV_ITEMS, OFFICIAL_ASSETS, SectionId } from './data/brochureData';
+import { CHINTANA_INITIATIVE, FOUNDER_PROFILE, INSTITUTION_INFO, NAV_ITEMS, OFFICIAL_ASSETS, SectionId } from './data/brochureData';
 import { HomeSection } from './components/sections/HomeSection';
 import { AboutSection } from './components/sections/AboutSection';
 import { FounderSection } from './components/sections/FounderSection';
@@ -168,6 +168,9 @@ export default function App() {
                   <div>
                     <p className="font-serif text-lg font-semibold text-[#1C1917]">
                       {INSTITUTION_INFO.fullName}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-[#7F1D1D]">
+                      {FOUNDER_PROFILE.title} — {FOUNDER_PROFILE.name}
                     </p>
                     <p className="mt-1 text-xs uppercase tracking-[0.16em] text-[#92400E]">
                       {INSTITUTION_INFO.motto}

@@ -97,12 +97,13 @@ export const CORE_VALUES = [
 
 export const FOUNDER_PROFILE = {
   name: 'Vidushi Nagamani H N',
+  title: 'Founder, Artistic Director & Guru',
   role: 'Dancer, teacher, choreographer, researcher & entrepreneur',
-  portraitSrc: '/src/assets/images/founder_vidushi_portrait_1796291543683.jpg',
+  portraitSrc: '/assets/aistudio/_MG_3815_e0109ac3.JPG',
   portraitAlt:
-    'Portrait of Vidushi Nagamani H N in maroon and gold handloom silk saree in a sunlit Bengaluru dance studio',
+    'Vidushi Nagamani H N, Founder, Artistic Director & Guru of Nrutya Noopura Kala Shaale, in a magenta and gold silk saree',
   portraitCaption:
-    'Fig. 02 — Vidushi Nagamani H N, Founder & Artistic Director of Nrutya Noopura Kala Shaale.',
+    'Fig. 02 — Vidushi Nagamani H N, Founder, Artistic Director & Guru of Nrutya Noopura Kala Shaale.',
   lineageGroups: [
     {
       heading: 'Lineage & Classical Training',

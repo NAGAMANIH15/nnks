@@ -1,5 +1,5 @@
 import React from 'react';
-import { CORE_VALUES, INSTITUTION_INFO } from '../../data/brochureData';
+import { CORE_VALUES, FOUNDER_PROFILE, INSTITUTION_INFO } from '../../data/brochureData';
 import { SectionHeader } from '../SectionHeader';
 import { FounderSection } from './FounderSection';
 
@@ -56,6 +56,10 @@ export const AboutSection: React.FC = () => {
             <div className="flex justify-between gap-4 py-3.5">
               <dt className="text-[#57534E]">Institution</dt>
               <dd className="text-right font-medium text-[#1C1917]">{INSTITUTION_INFO.fullName}</dd>
+            </div>
+            <div className="flex justify-between gap-4 py-3.5">
+              <dt className="text-[#57534E]">{FOUNDER_PROFILE.title}</dt>
+              <dd className="text-right font-medium text-[#1C1917]">{FOUNDER_PROFILE.name}</dd>
             </div>
             <div className="flex justify-between gap-4 py-3.5">
               <dt className="text-[#57534E]">Founded</dt>

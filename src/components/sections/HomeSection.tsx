@@ -1,6 +1,12 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
-import { HERO_MEDIA, INSTITUTION_INFO, OFFICIAL_ASSETS, SectionId } from '../../data/brochureData';
+import {
+  FOUNDER_PROFILE,
+  HERO_MEDIA,
+  INSTITUTION_INFO,
+  OFFICIAL_ASSETS,
+  SectionId,
+} from '../../data/brochureData';
 import { EditorialImage } from '../EditorialImage';
 
 interface HomeSectionProps {
@@ -79,6 +85,11 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigate }) => {
 
               <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#F2ECE2]/80">
                 {INSTITUTION_INFO.quote}
+              </p>
+
+              <p className="mt-5 border-l-2 border-[#E7D3B3]/50 pl-3.5 text-xs font-medium uppercase tracking-[0.14em] text-[#E7D3B3]">
+                {FOUNDER_PROFILE.title} —{' '}
+                <span className="font-semibold text-[#FAF7F2]">{FOUNDER_PROFILE.name}</span>
               </p>
             </div>
 
@@ -196,6 +207,53 @@ export const HomeSection: React.FC<HomeSectionProps> = ({ onNavigate }) => {
               </div>
             </article>
           ))}
+        </div>
+      </section>
+
+      {/* Founder, Artistic Director & Guru Spotlight */}
+      <section aria-labelledby="home-founder-heading" className="border-t border-[#E5DDD0] pt-12">
+        <div className="grid items-stretch border border-[#E5DDD0] bg-white md:grid-cols-12">
+          <div className="border-b border-[#E5DDD0] bg-[#FAF7F2] p-4 md:col-span-4 md:border-b-0 md:border-r">
+            <EditorialImage
+              src={FOUNDER_PROFILE.portraitSrc}
+              alt={FOUNDER_PROFILE.portraitAlt}
+              aspectClass="aspect-[3/4]"
+              imgClassName="object-cover object-[50%_20%]"
+              className="h-full border-0"
+            />
+          </div>
+          <div className="flex flex-col justify-between p-7 sm:p-9 md:col-span-8">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#92400E]">
+                {FOUNDER_PROFILE.title}
+              </p>
+              <h2
+                id="home-founder-heading"
+                className="mt-2 font-serif text-3xl font-semibold text-[#1C1917] sm:text-4xl"
+              >
+                {FOUNDER_PROFILE.name}
+              </h2>
+              <p className="mt-2 font-serif text-lg italic text-[#7F1D1D]">
+                {FOUNDER_PROFILE.role}
+              </p>
+              <p className="mt-5 max-w-prose text-[15px] leading-relaxed text-[#57534E]">
+                Bringing over 22 years of dedicated Bharatanatyam sadhana, Vidushi Nagamani H N
+                leads Nrutya Noopura Kala Shaale in the Guru-Shishya tradition—uniting rigorous
+                adavu foundation, Karnataka State Examination mentorship, Chitra Natyam, and
+                Natyashastra research.
+              </p>
+            </div>
+            <div className="mt-8 border-t border-[#E5DDD0] pt-5">
+              <button
+                type="button"
+                onClick={() => onNavigate('founder')}
+                className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-medium text-[#7F1D1D] transition-colors hover:text-[#1C1917] whitespace-nowrap"
+              >
+                <span>Read Full Lineage & Biography</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
       </section>
 

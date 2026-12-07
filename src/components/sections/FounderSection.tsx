@@ -11,7 +11,7 @@ export const FounderSection: React.FC = () => {
     <div className="space-y-12">
       <SectionHeader
         kicker="Artistic Direction"
-        title="Founder & Artistic Director"
+        title={FOUNDER_PROFILE.title}
         subtitle="Lineage, scholarship, and creative stewardship"
       />
 
@@ -34,7 +34,7 @@ export const FounderSection: React.FC = () => {
           <div>
             <div className="border-b border-[#E5DDD0] pb-6">
               <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#92400E]">
-                Guru & Principal Choreographer
+                {FOUNDER_PROFILE.title}
               </p>
               <h3 className="mt-2 font-serif text-3xl font-semibold text-[#1C1917] sm:text-4xl">
                 {FOUNDER_PROFILE.name}
