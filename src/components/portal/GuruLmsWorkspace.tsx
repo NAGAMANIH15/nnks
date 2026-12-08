@@ -2,13 +2,10 @@ import React, { useMemo, useState } from 'react';
 import {
   Bell,
   BookOpen,
-  ClipboardList,
   Edit3,
-  ExternalLink,
   FileText,
   ImagePlus,
   Plus,
-  Send,
   Trash2,
   UserPlus,
   Users,
@@ -35,10 +32,6 @@ import {
   ALL_LEVELS,
   AnnouncementAudience,
   AnnouncementItem,
-  ASSIGNMENT_TYPE_LABELS,
-  AssignmentItem,
-  AssignmentSubmissionItem,
-  AssignmentType,
   AUDIENCE_LABELS,
   BOOK_BADGE_LABELS,
   BOOK_EXAM_LABELS,
@@ -56,7 +49,7 @@ import {
   UploadedPhoto,
 } from './lmsTypes';
 
-type AdminTab = 'lessons' | 'assignments' | 'notices' | 'students' | 'photos' | 'inquiries';
+type AdminTab = 'lessons' | 'notices' | 'students' | 'photos' | 'inquiries';
 
 interface GuruLmsWorkspaceProps {
   userUid: string;
@@ -67,8 +60,6 @@ interface GuruLmsWorkspaceProps {
   studentProfiles: StudentProfileData[];
   lessonProgress: LessonProgressItem[];
   announcements: AnnouncementItem[];
-  assignments: AssignmentItem[];
-  allSubmissions: AssignmentSubmissionItem[];
   inquiries: InquiryItem[];
   onClearOpenedBook: () => void;
   onStatusMessage: (msg: string | null) => void;
@@ -84,8 +75,6 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
   studentProfiles,
   lessonProgress,
   announcements,
-  assignments,
-  allSubmissions,
   inquiries,
   onClearOpenedBook,
   onStatusMessage,
@@ -106,19 +95,6 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
   const [bookExamTier, setBookExamTier] = useState<BookExamTier>('none');
   const [bookSaving, setBookSaving] = useState(false);
   const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
-
-  // Assignment Create Form
-  const [asgTitle, setAsgTitle] = useState('');
-  const [asgLevel, setAsgLevel] = useState(1);
-  const [asgType, setAsgType] = useState<AssignmentType>('theory');
-  const [asgDueLabel, setAsgDueLabel] = useState('Next Sunday Class');
-  const [asgExamTier, setAsgExamTier] = useState<BookExamTier>('none');
-  const [asgInstructions, setAsgInstructions] = useState('');
-  const [asgSaving, setAsgSaving] = useState(false);
-
-  // Submission Review Drafts
-  const [feedbackDrafts, setFeedbackDrafts] = useState<Record<string, string>>({});
-  const [reviewingSubId, setReviewingSubId] = useState<string | null>(null);
 
   // Notice Create Form
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -364,78 +340,6 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
       onStatusMessage(`Removed "${book.title}".`);
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, `textbookCatalog/${book.id}`);
-    }
-  };
-
-  const handleCreateAssignment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    onErrorMessage(null);
-    onStatusMessage(null);
-
-    const title = asgTitle.trim().slice(0, 160);
-    const instructions = asgInstructions.trim().slice(0, 4000);
-    const dueLabel = asgDueLabel.trim().slice(0, 80) || 'Next Batch';
-    if (title.length < 2 || instructions.length < 2) {
-      onErrorMessage('Please enter an assignment title and practice instructions.');
-      return;
-    }
-
-    setAsgSaving(true);
-    const asgId = generateDocId(`lvl${asgLevel}_asg`);
-    try {
-      await setDoc(doc(db, 'assignments', asgId), {
-        title,
-        level: asgLevel,
-        examTier: asgExamTier,
-        assignmentType: asgType,
-        instructions,
-        dueLabel,
-        published: true,
-        authorId: userUid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      setAsgTitle('');
-      setAsgInstructions('');
-      setAsgExamTier('none');
-      onStatusMessage(`Posted assignment "${title}" for Level ${asgLevel}.`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, `assignments/${asgId}`);
-    } finally {
-      setAsgSaving(false);
-    }
-  };
-
-  const handleDeleteAssignment = async (asg: AssignmentItem) => {
-    try {
-      await deleteDoc(doc(db, 'assignments', asg.id));
-      onStatusMessage(`Deleted assignment "${asg.title}".`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `assignments/${asg.id}`);
-    }
-  };
-
-  const handleReviewSubmission = async (sub: AssignmentSubmissionItem) => {
-    onErrorMessage(null);
-    const feedback = (feedbackDrafts[sub.id] ?? sub.guruFeedback ?? '').trim().slice(0, 2000);
-    if (!feedback) {
-      onErrorMessage('Please enter brief Guru feedback before marking as reviewed.');
-      return;
-    }
-
-    setReviewingSubId(sub.id);
-    try {
-      await updateDoc(doc(db, 'assignmentSubmissions', sub.id), {
-        status: 'reviewed',
-        guruFeedback: feedback,
-        reviewedAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      onStatusMessage(`Sent feedback to ${sub.studentName}.`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, `assignmentSubmissions/${sub.id}`);
-    } finally {
-      setReviewingSubId(null);
     }
   };
 
@@ -688,7 +592,6 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
 
   const juniorExamCount = enrollments.filter((e) => e.examTier === 'junior').length;
   const seniorExamCount = enrollments.filter((e) => e.examTier === 'senior').length;
-  const pendingReviewCount = allSubmissions.filter((s) => s.status === 'submitted').length;
   const filteredEnrollments =
     rosterFilter === 'all'
       ? enrollments
@@ -712,11 +615,6 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
         {(
           [
             { id: 'lessons', label: `Theory & Notes (${catalogBooks.length})`, icon: BookOpen },
-            {
-              id: 'assignments',
-              label: `Assignments & Review${pendingReviewCount > 0 ? ` (${pendingReviewCount} pending)` : ''}`,
-              icon: ClipboardList,
-            },
             { id: 'notices', label: `Notices (${announcements.length})`, icon: Bell },
             { id: 'students', label: `Students & Progress (${enrollments.length})`, icon: Users },
             { id: 'photos', label: 'Gallery', icon: ImagePlus },
@@ -979,258 +877,7 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
         </div>
       )}
 
-      {/* TAB 2: ASSIGNMENTS & STUDENT PRACTICE REVIEW */}
-      {adminTab === 'assignments' && (
-        <div className="space-y-10">
-          <div className="grid gap-10 lg:grid-cols-12">
-            <form onSubmit={(e) => void handleCreateAssignment(e)} className="space-y-4 lg:col-span-5">
-              <h4 className="font-serif text-2xl font-semibold text-[#1C1917]">
-                Create Theory Assignment
-              </h4>
-              <div>
-                <label htmlFor="asg-title" className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                  Assignment Title
-                </label>
-                <input
-                  id="asg-title"
-                  type="text"
-                  required
-                  maxLength={160}
-                  value={asgTitle}
-                  onChange={(e) => setAsgTitle(e.target.value)}
-                  placeholder="e.g., Asamyuta Hastas Written Quiz"
-                  className="mt-1.5 min-h-[44px] w-full border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-sm"
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="asg-level" className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                    Level (1–12)
-                  </label>
-                  <select
-                    id="asg-level"
-                    value={asgLevel}
-                    onChange={(e) => setAsgLevel(Number(e.target.value))}
-                    className="mt-1.5 min-h-[44px] w-full border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-sm"
-                  >
-                    {ALL_LEVELS.map((l) => (
-                      <option key={l.levelNumber} value={l.levelNumber}>
-                        {l.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="asg-type" className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                    Assignment Type
-                  </label>
-                  <select
-                    id="asg-type"
-                    value={asgType}
-                    onChange={(e) => setAsgType(e.target.value as AssignmentType)}
-                    className="mt-1.5 min-h-[44px] w-full border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-sm"
-                  >
-                    <option value="theory">Written Theory</option>
-                    <option value="exam_mock">Exam Mock Questions</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="asg-due" className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                    Due Schedule
-                  </label>
-                  <input
-                    id="asg-due"
-                    type="text"
-                    required
-                    maxLength={80}
-                    value={asgDueLabel}
-                    onChange={(e) => setAsgDueLabel(e.target.value)}
-                    placeholder="e.g., Next Sunday Class"
-                    className="mt-1.5 min-h-[44px] w-full border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="asg-exam" className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                    Exam Cohort
-                  </label>
-                  <select
-                    id="asg-exam"
-                    value={asgExamTier}
-                    onChange={(e) => setAsgExamTier(e.target.value as BookExamTier)}
-                    className="mt-1.5 min-h-[44px] w-full border border-[#E5DDD0] bg-[#FAF7F2] px-3.5 text-sm"
-                  >
-                    <option value="none">Regular (All Students)</option>
-                    <option value="junior">Junior Exam Only</option>
-                    <option value="senior">Senior Exam Only</option>
-                    <option value="both">Both Junior & Senior</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="asg-instr" className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                  Theory Questions / Study Prompt
-                </label>
-                <textarea
-                  id="asg-instr"
-                  rows={4}
-                  required
-                  maxLength={4000}
-                  value={asgInstructions}
-                  onChange={(e) => setAsgInstructions(e.target.value)}
-                  placeholder="Enter theory questions, sloka meanings, or exam notes exercises for students to write..."
-                  className="mt-1.5 w-full border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-sm"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={asgSaving}
-                className="inline-flex min-h-[44px] items-center gap-2 bg-[#7F1D1D] px-6 py-2.5 text-sm font-medium text-[#FAF7F2] hover:bg-[#991B1B] disabled:opacity-60"
-              >
-                <Plus size={16} aria-hidden="true" />
-                <span>{asgSaving ? 'Posting...' : 'Post Assignment'}</span>
-              </button>
-            </form>
-
-            <div className="space-y-4 lg:col-span-7">
-              <h4 className="font-serif text-2xl font-semibold text-[#1C1917]">
-                Active Assignments ({assignments.length})
-              </h4>
-              {assignments.length === 0 ? (
-                <p className="border border-[#E5DDD0] bg-[#FAF7F2] p-6 text-sm text-[#57534E]">
-                  No assignments created yet. Post a Riyaz practice log or theory prompt to guide
-                  your students between classes.
-                </p>
-              ) : (
-                <ul className="divide-y divide-[#E5DDD0] border border-[#E5DDD0]">
-                  {assignments.map((asg) => (
-                    <li key={asg.id} className="flex items-start justify-between gap-4 p-4">
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-[0.12em] text-[#92400E] tabular-nums">
-                          Level {asg.level} · {ASSIGNMENT_TYPE_LABELS[asg.assignmentType]} · Due:{' '}
-                          {asg.dueLabel}
-                          {asg.examTier !== 'none' ? ` · ${BOOK_BADGE_LABELS[asg.examTier]}` : ''}
-                        </p>
-                        <p className="mt-1 font-serif text-lg font-semibold text-[#1C1917]">
-                          {asg.title}
-                        </p>
-                        <p className="mt-1 text-xs text-[#57534E]">{asg.instructions}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteAssignment(asg)}
-                        aria-label={`Delete ${asg.title}`}
-                        className="inline-flex h-8 w-8 shrink-0 items-center justify-center border border-[#E5DDD0] text-[#57534E] hover:border-[#7F1D1D] hover:text-[#7F1D1D]"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-
-          {/* Student Theory Review Queue */}
-          <div className="space-y-4 border-t border-[#E5DDD0] pt-8">
-            <h4 className="font-serif text-2xl font-semibold text-[#1C1917]">
-              Student Written Submissions ({allSubmissions.length})
-            </h4>
-            {allSubmissions.length === 0 ? (
-              <p className="border border-[#E5DDD0] bg-[#FAF7F2] p-6 text-sm text-[#57534E]">
-                No student written answers submitted yet.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#E5DDD0] border border-[#E5DDD0]">
-                {allSubmissions.map((sub) => {
-                  const safeVideo = safeExternalHref(sub.recordingUrl);
-                  const feedbackValue = feedbackDrafts[sub.id] ?? sub.guruFeedback ?? '';
-                  return (
-                    <div key={sub.id} className="space-y-3 p-5">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-[0.12em] text-[#92400E] tabular-nums">
-                            Level {sub.level} · {sub.assignmentTitle}
-                          </p>
-                          <p className="mt-0.5 font-serif text-xl font-semibold text-[#1C1917]">
-                            {sub.studentName}{' '}
-                            <span className="font-sans text-xs font-normal text-[#57534E]">
-                              ({sub.studentEmail})
-                            </span>
-                          </p>
-                        </div>
-                        <span
-                          className={`text-xs font-semibold uppercase tracking-[0.12em] ${
-                            sub.status === 'reviewed' ? 'text-[#14532D]' : 'text-[#7F1D1D]'
-                          }`}
-                        >
-                          {sub.status === 'reviewed' ? 'Reviewed' : 'Needs Review'}
-                        </span>
-                      </div>
-
-                      <p className="whitespace-pre-wrap border border-[#E5DDD0] bg-[#FAF7F2] p-3.5 text-sm text-[#1C1917]">
-                        {sub.practiceNotes}
-                      </p>
-
-                      {safeVideo && (
-                        <a
-                          href={safeVideo}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7F1D1D] hover:underline"
-                        >
-                          <ExternalLink size={13} aria-hidden="true" />
-                          <span>Watch Practice Video Link</span>
-                        </a>
-                      )}
-
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                        <div className="flex-1">
-                          <label
-                            htmlFor={`fb-${sub.id}`}
-                            className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534E]"
-                          >
-                            Guru Feedback (Theory, Sloka & Exam Notes Remarks)
-                          </label>
-                          <input
-                            id={`fb-${sub.id}`}
-                            type="text"
-                            maxLength={2000}
-                            value={feedbackValue}
-                            onChange={(e) =>
-                              setFeedbackDrafts((prev) => ({ ...prev, [sub.id]: e.target.value }))
-                            }
-                            placeholder="Write encouragement, sloka corrections, or exam tips..."
-                            className="mt-1 min-h-[40px] w-full border border-[#E5DDD0] bg-[#FAF7F2] px-3 text-sm"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          disabled={reviewingSubId === sub.id}
-                          onClick={() => void handleReviewSubmission(sub)}
-                          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 bg-[#7F1D1D] px-4 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#991B1B] disabled:opacity-60 whitespace-nowrap"
-                        >
-                          <Send size={13} aria-hidden="true" />
-                          <span>
-                            {reviewingSubId === sub.id ? 'Saving...' : 'Send Feedback'}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB 3: STUDIO NOTICES & EXAM CIRCULARS */}
+      {/* TAB 2: STUDIO NOTICES & EXAM CIRCULARS */}
       {adminTab === 'notices' && (
         <div className="grid gap-10 lg:grid-cols-12">
           <form onSubmit={(e) => void handleCreateNotice(e)} className="space-y-4 lg:col-span-5">
@@ -1362,7 +1009,7 @@ export const GuruLmsWorkspace: React.FC<GuruLmsWorkspaceProps> = ({
             </h4>
             <p className="text-xs leading-relaxed text-[#57534E]">
               Add a student’s email and assign their Bharatanatyam level (1–12). When they sign in,
-              their LMS lessons, assignments, and progress tracking activate automatically.
+              their LMS lessons, study PDFs, and progress tracking activate automatically.
             </p>
 
             <div>

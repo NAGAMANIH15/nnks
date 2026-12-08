@@ -4,12 +4,10 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
-  ClipboardList,
+  Download,
   ExternalLink,
-  Eye,
   FileText,
   Lock,
-  Send,
 } from 'lucide-react';
 import { doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { StudentExamTier, StudentProfileData } from '../../contexts/FirebaseAuthContext';
@@ -17,9 +15,6 @@ import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import {
   ALL_LEVELS,
   AnnouncementItem,
-  ASSIGNMENT_TYPE_LABELS,
-  AssignmentItem,
-  AssignmentSubmissionItem,
   AUDIENCE_LABELS,
   BOOK_BADGE_LABELS,
   canTierAccessAnnouncement,
@@ -33,58 +28,44 @@ import {
   STUDENT_EXAM_LABELS,
 } from './lmsTypes';
 
-type StudentLmsTab = 'curriculum' | 'assignments' | 'notices';
+type StudentLmsTab = 'curriculum' | 'notices';
 
 interface StudentLmsViewProps {
   userUid: string;
-  userEmail: string;
-  userName: string;
   isAdmin: boolean;
   studentProfile: StudentProfileData | null;
   catalogBooks: CatalogBook[];
   openedBook: OpenedBookContent | null;
   bookLoadingId: string | null;
-  pdfLoadingView: boolean;
-  pdfViewerUrl: string | null;
+  pdfDownloading: boolean;
   lessonProgress: LessonProgressItem[];
   announcements: AnnouncementItem[];
-  assignments: AssignmentItem[];
-  mySubmissions: AssignmentSubmissionItem[];
   onOpenBook: (book: CatalogBook) => Promise<void>;
   onCloseReader: () => void;
-  onViewPdf: (opened: OpenedBookContent) => Promise<void>;
+  onDownloadPdf: (opened: OpenedBookContent) => Promise<void>;
   onStatusMessage: (msg: string | null) => void;
   onErrorMessage: (msg: string | null) => void;
 }
 
 export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
   userUid,
-  userEmail,
-  userName,
   isAdmin,
   studentProfile,
   catalogBooks,
   openedBook,
   bookLoadingId,
-  pdfLoadingView,
-  pdfViewerUrl,
+  pdfDownloading,
   lessonProgress,
   announcements,
-  assignments,
-  mySubmissions,
   onOpenBook,
   onCloseReader,
-  onViewPdf,
+  onDownloadPdf,
   onStatusMessage,
   onErrorMessage,
 }) => {
   const [lmsTab, setLmsTab] = useState<StudentLmsTab>('curriculum');
   const [lessonFilter, setLessonFilter] = useState<'all' | LessonType | 'exam'>('all');
   const [togglingBookId, setTogglingBookId] = useState<string | null>(null);
-
-  // Assignment Submission Draft State keyed by assignmentId
-  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
-  const [submittingAssignmentId, setSubmittingAssignmentId] = useState<string | null>(null);
 
   const effectiveLevel = isAdmin ? 12 : studentProfile?.active ? studentProfile.level : 0;
   const studentExamTier: StudentExamTier = studentProfile?.active ? studentProfile.examTier : 'none';
@@ -99,14 +80,6 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
     }
     return map;
   }, [lessonProgress, userUid]);
-
-  const submissionByAssignmentId = useMemo(() => {
-    const map = new Map<string, AssignmentSubmissionItem>();
-    for (const item of mySubmissions) {
-      map.set(item.assignmentId, item);
-    }
-    return map;
-  }, [mySubmissions]);
 
   const unlockedLessons = useMemo(
     () =>
@@ -171,32 +144,6 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
     [announcements, isAdmin, studentExamTier]
   );
 
-  const visibleAssignments = useMemo(
-    () =>
-      assignments
-        .filter(
-          (asg) =>
-            (isAdmin || asg.published) &&
-            asg.level <= effectiveLevel &&
-            canTierAccessBook(isAdmin, studentExamTier, asg.examTier)
-        )
-        .sort((a, b) => a.level - b.level || b.createdAtMs - a.createdAtMs),
-    [assignments, isAdmin, effectiveLevel, studentExamTier]
-  );
-
-  const pendingAssignmentsCount = useMemo(
-    () => visibleAssignments.filter((asg) => !submissionByAssignmentId.has(asg.id)).length,
-    [visibleAssignments, submissionByAssignmentId]
-  );
-
-  const reviewedAssignmentsCount = useMemo(
-    () =>
-      visibleAssignments.filter(
-        (asg) => submissionByAssignmentId.get(asg.id)?.status === 'reviewed'
-      ).length,
-    [visibleAssignments, submissionByAssignmentId]
-  );
-
   const pinnedNotice = visibleAnnouncements.find((a) => a.pinned) ?? visibleAnnouncements[0];
 
   const handleToggleLessonComplete = async (book: CatalogBook) => {
@@ -237,51 +184,6 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
     }
   };
 
-  const handleSubmitAssignment = async (e: React.FormEvent, asg: AssignmentItem) => {
-    e.preventDefault();
-    onErrorMessage(null);
-    onStatusMessage(null);
-
-    const existingSub = submissionByAssignmentId.get(asg.id);
-    const notesRaw = (draftNotes[asg.id] ?? existingSub?.practiceNotes ?? '').trim().slice(0, 3000);
-
-    if (notesRaw.length < 2) {
-      onErrorMessage('Please enter your written theory answer or study notes before submitting.');
-      return;
-    }
-
-    const submissionId = `${asg.id}_${userUid}`;
-    setSubmittingAssignmentId(asg.id);
-
-    try {
-      if (existingSub) {
-        await updateDoc(doc(db, 'assignmentSubmissions', submissionId), {
-          practiceNotes: notesRaw,
-          status: 'submitted',
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(doc(db, 'assignmentSubmissions', submissionId), {
-          assignmentId: asg.id,
-          assignmentTitle: asg.title.slice(0, 160),
-          studentUid: userUid,
-          studentName: (studentProfile?.displayName || userName || userEmail).slice(0, 120),
-          studentEmail: userEmail.toLowerCase().slice(0, 200),
-          level: asg.level,
-          practiceNotes: notesRaw,
-          status: 'submitted',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      onStatusMessage(`Submitted your written response for "${asg.title}".`);
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `assignmentSubmissions/${submissionId}`);
-    } finally {
-      setSubmittingAssignmentId(null);
-    }
-  };
-
   const levelMeta = ALL_LEVELS.find((l) => l.levelNumber === effectiveLevel);
   const safeReaderUrl = safeExternalHref(openedBook?.externalUrl);
 
@@ -301,14 +203,14 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
             </h3>
             <p className="text-xs text-[#57534E]">
               {isAdmin
-                ? 'Guru previewing student curriculum, progress tracking, and assignments'
+                ? 'Guru previewing student curriculum, progress tracking, and studio notices'
                 : `${levelMeta?.phaseLabel ?? 'Syllabus'} · ${
                     STUDENT_EXAM_LABELS[studentExamTier]
                   }${studentProfile?.batch ? ` · ${studentProfile.batch}` : ''}`}
             </p>
           </div>
 
-          <div className="grid gap-4 border-t border-[#E5DDD0] pt-4 sm:grid-cols-3 md:col-span-7 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+          <div className="grid gap-4 border-t border-[#E5DDD0] pt-4 sm:grid-cols-2 md:col-span-7 md:border-t-0 md:border-l md:pt-0 md:pl-6">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#57534E]">
                 Course Progress
@@ -329,18 +231,6 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                   style={{ width: `${completionPct}%` }}
                 />
               </div>
-            </div>
-
-            <div>
-              <p className="text-[11px] font-medium uppercase tracking-[0.14em] text-[#57534E]">
-                Assignments
-              </p>
-              <p className="mt-1 font-serif text-2xl font-semibold text-[#1C1917] tabular-nums">
-                {visibleAssignments.length}
-              </p>
-              <p className="mt-1 text-xs text-[#57534E] tabular-nums">
-                {pendingAssignmentsCount} to submit · {reviewedAssignmentsCount} reviewed
-              </p>
             </div>
 
             <div>
@@ -389,11 +279,6 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                 id: 'curriculum',
                 label: `My Curriculum (${unlockedLessons.length})`,
                 icon: BookOpen,
-              },
-              {
-                id: 'assignments',
-                label: `Theory Assignments (${visibleAssignments.length})`,
-                icon: ClipboardList,
               },
               {
                 id: 'notices',
@@ -599,18 +484,12 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                     {openedBook.pdfChunkCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => void onViewPdf(openedBook)}
-                        disabled={pdfLoadingView}
+                        onClick={() => void onDownloadPdf(openedBook)}
+                        disabled={pdfDownloading}
                         className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#E5DDD0] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7F1D1D] whitespace-nowrap"
                       >
-                        <Eye size={14} aria-hidden="true" />
-                        <span>
-                          {pdfLoadingView
-                            ? 'Loading PDF...'
-                            : pdfViewerUrl
-                            ? 'Hide PDF'
-                            : 'View Study PDF'}
-                        </span>
+                        <Download size={14} aria-hidden="true" />
+                        <span>{pdfDownloading ? 'Preparing PDF...' : 'Download PDF'}</span>
                       </button>
                     )}
 
@@ -636,38 +515,13 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                   </div>
                 </div>
 
-                <div
-                  onContextMenu={(e) => e.preventDefault()}
-                  onCopy={(e) => e.preventDefault()}
-                  onCut={(e) => e.preventDefault()}
-                  className="mt-6 max-w-prose select-none whitespace-pre-wrap text-[15px] leading-[1.85] text-[#1C1917]"
-                >
+                <div className="mt-6 max-w-prose whitespace-pre-wrap text-[15px] leading-[1.85] text-[#1C1917]">
                   {openedBook.studyNotes}
                 </div>
 
-                {pdfViewerUrl && (
-                  <div
-                    onContextMenu={(e) => e.preventDefault()}
-                    className="mt-6 border border-[#E5DDD0] bg-[#FAF7F2]"
-                  >
-                    <div className="flex items-center justify-between border-b border-[#E5DDD0] px-4 py-2.5 text-xs text-[#57534E]">
-                      <span className="font-medium text-[#1C1917]">
-                        {openedBook.pdfFileName || `${openedBook.book.title}.pdf`}
-                      </span>
-                      <span>View-Only Mode · Downloads Disabled</span>
-                    </div>
-                    <iframe
-                      src={`${pdfViewerUrl}#toolbar=0&navpanes=0`}
-                      title={openedBook.book.title}
-                      className="h-[540px] w-full bg-white"
-                    />
-                  </div>
-                )}
-
                 <footer className="mt-8 border-t border-[#E5DDD0] pt-4 text-xs text-[#57534E]">
                   © Vidushi Nagamani H N · Nrutya Noopura Kala Shaale — Nrutya Noopura Chintana
-                  LMS. View-only study material for enrolled students; do not copy, download, or
-                  redistribute.
+                  LMS. Study material for enrolled students.
                 </footer>
               </article>
             ) : (
@@ -678,7 +532,7 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                 </h4>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#57534E]">
                   Choose any unlocked chapter from your Level 1–{effectiveLevel} theory path on the
-                  left to read your study notes and view attached PDFs right inside the portal.
+                  left to read your study notes and download attached PDFs.
                 </p>
               </div>
             )}
@@ -686,121 +540,7 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 2: THEORY ASSIGNMENTS */}
-      {lmsTab === 'assignments' && (
-        <div className="space-y-6">
-          {visibleAssignments.length === 0 ? (
-            <div className="border border-[#E5DDD0] bg-white p-8 text-sm text-[#57534E]">
-              No written theory assignments have been posted for your level yet.
-            </div>
-          ) : (
-            <div className="grid gap-6 lg:grid-cols-2">
-              {visibleAssignments.map((asg) => {
-                const sub = submissionByAssignmentId.get(asg.id);
-                const notesValue = draftNotes[asg.id] ?? sub?.practiceNotes ?? '';
-
-                return (
-                  <article
-                    key={asg.id}
-                    className="flex flex-col justify-between border border-[#E5DDD0] bg-white p-6"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E5DDD0] pb-3">
-                        <span className="text-xs font-medium uppercase tracking-[0.14em] text-[#92400E] tabular-nums">
-                          Level {asg.level} · {ASSIGNMENT_TYPE_LABELS[asg.assignmentType]}
-                          {asg.examTier !== 'none'
-                            ? ` · ${BOOK_BADGE_LABELS[asg.examTier]}`
-                            : ''}
-                        </span>
-                        <span className="text-xs font-medium text-[#57534E]">
-                          Due: {asg.dueLabel}
-                        </span>
-                      </div>
-
-                      <h4 className="mt-3 font-serif text-2xl font-semibold text-[#1C1917]">
-                        {asg.title}
-                      </h4>
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-[#57534E]">
-                        {asg.instructions}
-                      </p>
-
-                      {sub && (
-                        <div className="mt-4 border border-[#E5DDD0] bg-[#FAF7F2] p-4 text-xs">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold uppercase tracking-[0.12em] text-[#1C1917]">
-                              Status:{' '}
-                              <span
-                                className={
-                                  sub.status === 'reviewed' ? 'text-[#14532D]' : 'text-[#92400E]'
-                                }
-                              >
-                                {sub.status === 'reviewed'
-                                  ? 'Reviewed by Guru'
-                                  : 'Submitted · Awaiting Review'}
-                              </span>
-                            </span>
-                          </div>
-                          {sub.guruFeedback && (
-                            <p className="mt-2 border-t border-[#E5DDD0] pt-2 text-sm leading-relaxed text-[#1C1917]">
-                              <strong className="font-semibold text-[#7F1D1D]">
-                                Guru Feedback:
-                              </strong>{' '}
-                              {sub.guruFeedback}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <form
-                      onSubmit={(e) => void handleSubmitAssignment(e, asg)}
-                      className="mt-5 space-y-3 border-t border-[#E5DDD0] pt-4"
-                    >
-                      <div>
-                        <label
-                          htmlFor={`sub-notes-${asg.id}`}
-                          className="block text-[11px] font-medium uppercase tracking-[0.12em] text-[#57534E]"
-                        >
-                          Your Written Theory Answer / Study Notes
-                        </label>
-                        <textarea
-                          id={`sub-notes-${asg.id}`}
-                          rows={4}
-                          required
-                          maxLength={3000}
-                          value={notesValue}
-                          onChange={(e) =>
-                            setDraftNotes((prev) => ({ ...prev, [asg.id]: e.target.value }))
-                          }
-                          placeholder="Write your sloka meaning, mudra definitions, or exam theory answer..."
-                          className="mt-1.5 w-full border border-[#E5DDD0] bg-[#FAF7F2] p-3 text-sm text-[#1C1917]"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={submittingAssignmentId === asg.id}
-                        className="inline-flex min-h-[40px] items-center gap-2 bg-[#7F1D1D] px-5 py-2 text-xs font-medium text-[#FAF7F2] hover:bg-[#991B1B] disabled:opacity-60"
-                      >
-                        <Send size={13} aria-hidden="true" />
-                        <span>
-                          {submittingAssignmentId === asg.id
-                            ? 'Saving...'
-                            : sub
-                            ? 'Update Answer'
-                            : 'Submit Answer'}
-                        </span>
-                      </button>
-                    </form>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: STUDIO NOTICE BOARD */}
+      {/* TAB 2: STUDIO NOTICE BOARD */}
       {lmsTab === 'notices' && (
         <div className="space-y-4">
           {visibleAnnouncements.length === 0 ? (

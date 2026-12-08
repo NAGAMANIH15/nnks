@@ -26,8 +26,6 @@ import {
 import { GuruLmsWorkspace } from '../portal/GuruLmsWorkspace';
 import {
   AnnouncementItem,
-  AssignmentItem,
-  AssignmentSubmissionItem,
   BookExamTier,
   CatalogBook,
   GuruEnrollment,
@@ -79,12 +77,9 @@ export const PortalSection: React.FC = () => {
   const [catalogBooks, setCatalogBooks] = useState<CatalogBook[]>([]);
   const [openedBook, setOpenedBook] = useState<OpenedBookContent | null>(null);
   const [bookLoadingId, setBookLoadingId] = useState<string | null>(null);
-  const [pdfLoadingView, setPdfLoadingView] = useState(false);
-  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
+  const [pdfDownloading, setPdfDownloading] = useState(false);
   const [lessonProgress, setLessonProgress] = useState<LessonProgressItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
-  const [assignments, setAssignments] = useState<AssignmentItem[]>([]);
-  const [submissions, setSubmissions] = useState<AssignmentSubmissionItem[]>([]);
 
   // Status Banners
   const [portalStatusMsg, setPortalStatusMsg] = useState<string | null>(null);
@@ -160,13 +155,11 @@ export const PortalSection: React.FC = () => {
     return () => unsub();
   }, [authReady, user, isAdmin]);
 
-  // 2. Listen to LMS learning collections (progress, announcements, assignments, submissions)
+  // 2. Listen to LMS learning collections (progress, announcements)
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified || (!isAdmin && !hasActiveStudentAccess)) {
       setLessonProgress([]);
       setAnnouncements([]);
-      setAssignments([]);
-      setSubmissions([]);
       return;
     }
 
@@ -226,85 +219,9 @@ export const PortalSection: React.FC = () => {
       (error) => handleFirestoreError(error, OperationType.LIST, 'announcements')
     );
 
-    const assignmentsQuery = isAdmin
-      ? query(collection(db, 'assignments'), limit(150))
-      : query(collection(db, 'assignments'), where('published', '==', true), limit(100));
-
-    const unsubAssignments = onSnapshot(
-      assignmentsQuery,
-      (snap) => {
-        setAssignments(
-          snap.docs
-            .map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                title: String(data.title),
-                level: Number(data.level),
-                examTier: (data.examTier === 'junior' ||
-                data.examTier === 'senior' ||
-                data.examTier === 'both'
-                  ? data.examTier
-                  : 'none') as BookExamTier,
-                assignmentType: (data.assignmentType === 'theory' ||
-                data.assignmentType === 'exam_mock'
-                  ? data.assignmentType
-                  : 'riyaz') as AssignmentItem['assignmentType'],
-                instructions: String(data.instructions),
-                dueLabel: String(data.dueLabel),
-                published: Boolean(data.published),
-                createdAtMs: timestampToMs(data.createdAt),
-              };
-            })
-            .sort((a, b) => a.level - b.level || b.createdAtMs - a.createdAtMs)
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'assignments')
-    );
-
-    const submissionsQuery = isAdmin
-      ? query(collection(db, 'assignmentSubmissions'), orderBy('updatedAt', 'desc'), limit(150))
-      : query(
-          collection(db, 'assignmentSubmissions'),
-          where('studentUid', '==', user.uid),
-          limit(100)
-        );
-
-    const unsubSubmissions = onSnapshot(
-      submissionsQuery,
-      (snap) => {
-        setSubmissions(
-          snap.docs
-            .map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                assignmentId: String(data.assignmentId),
-                assignmentTitle: String(data.assignmentTitle),
-                studentUid: String(data.studentUid),
-                studentName: String(data.studentName),
-                studentEmail: String(data.studentEmail),
-                level: Number(data.level),
-                practiceNotes: String(data.practiceNotes),
-                recordingUrl: data.recordingUrl ? String(data.recordingUrl) : undefined,
-                status: (data.status === 'reviewed' ? 'reviewed' : 'submitted') as
-                  | 'submitted'
-                  | 'reviewed',
-                guruFeedback: data.guruFeedback ? String(data.guruFeedback) : undefined,
-                updatedAtMs: timestampToMs(data.updatedAt),
-              };
-            })
-            .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-        );
-      },
-      (error) => handleFirestoreError(error, OperationType.LIST, 'assignmentSubmissions')
-    );
-
     return () => {
       unsubProgress();
       unsubAnnouncements();
-      unsubAssignments();
-      unsubSubmissions();
     };
   }, [authReady, user, isAdmin, hasActiveStudentAccess]);
 
@@ -426,29 +343,13 @@ export const PortalSection: React.FC = () => {
     };
   }, [authReady, user, isAdmin]);
 
-  useEffect(() => {
-    return () => {
-      if (pdfViewerUrl) {
-        URL.revokeObjectURL(pdfViewerUrl);
-      }
-    };
-  }, [pdfViewerUrl]);
-
   const handleCloseReader = () => {
-    if (pdfViewerUrl) {
-      URL.revokeObjectURL(pdfViewerUrl);
-      setPdfViewerUrl(null);
-    }
     setOpenedBook(null);
   };
 
   const handleOpenBook = async (book: CatalogBook) => {
     setPortalErrorMsg(null);
     setPortalStatusMsg(null);
-    if (pdfViewerUrl) {
-      URL.revokeObjectURL(pdfViewerUrl);
-      setPdfViewerUrl(null);
-    }
     setBookLoadingId(book.id);
     const path = `textbookContent/${book.id}`;
     try {
@@ -472,14 +373,9 @@ export const PortalSection: React.FC = () => {
     }
   };
 
-  const handleViewPdf = async (opened: OpenedBookContent) => {
+  const handleDownloadPdf = async (opened: OpenedBookContent) => {
     if (opened.pdfChunkCount <= 0) return;
-    if (pdfViewerUrl) {
-      URL.revokeObjectURL(pdfViewerUrl);
-      setPdfViewerUrl(null);
-      return;
-    }
-    setPdfLoadingView(true);
+    setPdfDownloading(true);
     setPortalErrorMsg(null);
     try {
       const chunks: string[] = [];
@@ -499,11 +395,17 @@ export const PortalSection: React.FC = () => {
       }
 
       const blobUrl = assemblePdfChunksToBlobUrl(chunks);
-      setPdfViewerUrl(blobUrl);
+      const anchor = document.createElement('a');
+      anchor.href = blobUrl;
+      anchor.download = opened.pdfFileName || `${opened.book.title}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
     } catch (err) {
-      setPortalErrorMsg(err instanceof Error ? err.message : 'Unable to open PDF viewer.');
+      setPortalErrorMsg(err instanceof Error ? err.message : 'Unable to assemble PDF download.');
     } finally {
-      setPdfLoadingView(false);
+      setPdfDownloading(false);
     }
   };
 
@@ -526,7 +428,7 @@ export const PortalSection: React.FC = () => {
       <SectionHeader
         kicker="Learning Management System"
         title="Nrutya Noopura Chintana LMS"
-        subtitle="Level-based Bharatanatyam theory, study notes, lesson tracking, written assignments, and studio circulars"
+        subtitle="Level-based Bharatanatyam theory, study notes, downloadable PDFs, lesson tracking, and studio circulars"
       />
 
       {!authReady ? (
@@ -576,7 +478,7 @@ export const PortalSection: React.FC = () => {
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-[#57534E]">
                     Students enrolled by Vidushi Nagamani H N can sign in with Google to access
-                    their level-wise theory textbooks, sloka notes, written assignments, and PDFs.
+                    their level-wise theory textbooks, sloka notes, and downloadable PDFs.
                     The Guru may sign in with{' '}
                     <span className="font-medium text-[#1C1917]">
                       {INSTITUTION_INFO.email.replace('kalashale', 'kalashaale')}
@@ -711,7 +613,7 @@ export const PortalSection: React.FC = () => {
                 <div>
                     <h4 className="font-medium text-[#1C1917]">Structured 12-Level Theory & Notes</h4>
                     <p className="mt-1 text-sm leading-relaxed text-[#57534E]">
-                      Study notes, slokas, mudra meanings, and view-only study PDFs are organized
+                      Study notes, slokas, mudra meanings, and downloadable PDFs are organized
                       by level (1–12) plus dedicated Junior & Senior Karnataka State Exam tracks.
                     </p>
                 </div>
@@ -733,10 +635,10 @@ export const PortalSection: React.FC = () => {
                   03
                 </span>
                 <div>
-                  <h4 className="font-medium text-[#1C1917]">Written Theory & Guru Feedback</h4>
+                  <h4 className="font-medium text-[#1C1917]">Studio Notices & Exam Circulars</h4>
                   <p className="mt-1 text-sm leading-relaxed text-[#57534E]">
-                    Submit written theory answers and exam mock exercises directly in the portal and
-                    receive feedback from Vidushi Nagamani H N.
+                    Receive pinned class circulars, rehearsal schedules, and Karnataka State Junior &
+                    Senior exam updates directly inside your LMS.
                   </p>
                 </div>
               </li>
@@ -866,8 +768,6 @@ export const PortalSection: React.FC = () => {
               studentProfiles={studentProfiles}
               lessonProgress={lessonProgress}
               announcements={announcements}
-              assignments={assignments}
-              allSubmissions={submissions}
               inquiries={inquiries}
               onClearOpenedBook={() => setOpenedBook(null)}
               onStatusMessage={setPortalStatusMsg}
@@ -906,22 +806,17 @@ export const PortalSection: React.FC = () => {
           {((!isAdmin && hasActiveStudentAccess) || (isAdmin && guruPreviewStudentMode)) && (
             <StudentLmsView
               userUid={user.uid}
-              userEmail={user.email ?? ''}
-              userName={user.displayName ?? ''}
               isAdmin={isAdmin}
               studentProfile={studentProfile}
               catalogBooks={catalogBooks}
               openedBook={openedBook}
               bookLoadingId={bookLoadingId}
-              pdfLoadingView={pdfLoadingView}
-              pdfViewerUrl={pdfViewerUrl}
+              pdfDownloading={pdfDownloading}
               lessonProgress={lessonProgress}
               announcements={announcements}
-              assignments={assignments}
-              mySubmissions={submissions}
               onOpenBook={handleOpenBook}
               onCloseReader={handleCloseReader}
-              onViewPdf={handleViewPdf}
+              onDownloadPdf={handleDownloadPdf}
               onStatusMessage={setPortalStatusMsg}
               onErrorMessage={setPortalErrorMsg}
             />
