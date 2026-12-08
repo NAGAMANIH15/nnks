@@ -93,12 +93,14 @@ service cloud.firestore {
           'published', 'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'title', 'level', 'phaseLabel', 'summary', 'hasPdf',
+          'title', 'level', 'phaseLabel', 'lessonType', 'lessonOrder', 'summary', 'hasPdf',
           'pdfFileName', 'published', 'examOnly', 'examTier', 'authorId', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
         data.level is int && data.level >= 1 && data.level <= 12 &&
         data.phaseLabel is string && data.phaseLabel.size() >= 2 && data.phaseLabel.size() <= 80 &&
+        (!('lessonType' in data) || (data.lessonType is string && data.lessonType in ['theory', 'practical', 'repertoire', 'exam_prep'])) &&
+        (!('lessonOrder' in data) || (data.lessonOrder is int && data.lessonOrder >= 1 && data.lessonOrder <= 100)) &&
         data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 600 &&
         data.hasPdf is bool &&
         (!('pdfFileName' in data) || (data.pdfFileName is string && data.pdfFileName.size() <= 160)) &&
@@ -134,6 +136,80 @@ service cloud.firestore {
         data.level is int && data.level >= 1 && data.level <= 12 &&
         data.data is string && data.data.size() >= 1 && data.data.size() <= 750000 &&
         data.authorId is string && data.authorId == request.auth.uid;
+    }
+
+    function isValidLessonProgress(data) {
+      return data.keys().hasAll(['studentUid', 'bookId', 'level', 'completed', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['studentUid', 'bookId', 'level', 'completed', 'createdAt', 'updatedAt']) &&
+        data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+        isValidId(data.bookId) &&
+        data.level is int && data.level >= 1 && data.level <= 12 &&
+        data.completed is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'title', 'message', 'audience', 'pinned', 'published', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'message', 'audience', 'pinned', 'published', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.message is string && data.message.size() >= 2 && data.message.size() <= 2000 &&
+        data.audience is string && data.audience in ['all', 'junior', 'senior'] &&
+        data.pinned is bool &&
+        data.published is bool &&
+        data.authorId is string && data.authorId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll([
+          'title', 'level', 'examTier', 'assignmentType', 'instructions', 'dueLabel',
+          'published', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'level', 'examTier', 'assignmentType', 'instructions', 'dueLabel',
+          'published', 'authorId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+        data.level is int && data.level >= 1 && data.level <= 12 &&
+        data.examTier is string && data.examTier in ['none', 'junior', 'senior', 'both'] &&
+        data.assignmentType is string && data.assignmentType in ['riyaz', 'theory', 'exam_mock'] &&
+        data.instructions is string && data.instructions.size() >= 2 && data.instructions.size() <= 4000 &&
+        data.dueLabel is string && data.dueLabel.size() >= 2 && data.dueLabel.size() <= 80 &&
+        data.published is bool &&
+        data.authorId is string && data.authorId == request.auth.uid &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssignmentSubmission(data) {
+      return data.keys().hasAll([
+          'assignmentId', 'assignmentTitle', 'studentUid', 'studentName', 'studentEmail',
+          'level', 'practiceNotes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'assignmentId', 'assignmentTitle', 'studentUid', 'studentName', 'studentEmail',
+          'level', 'practiceNotes', 'recordingUrl', 'status', 'guruFeedback',
+          'createdAt', 'updatedAt', 'reviewedAt'
+        ]) &&
+        isValidId(data.assignmentId) &&
+        data.assignmentTitle is string && data.assignmentTitle.size() >= 2 && data.assignmentTitle.size() <= 160 &&
+        data.studentUid is string && data.studentUid.size() >= 1 && data.studentUid.size() <= 128 &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.studentEmail is string && data.studentEmail.size() >= 5 && data.studentEmail.size() <= 200 &&
+        data.level is int && data.level >= 1 && data.level <= 12 &&
+        data.practiceNotes is string && data.practiceNotes.size() >= 2 && data.practiceNotes.size() <= 3000 &&
+        (!('recordingUrl' in data) || (data.recordingUrl is string && data.recordingUrl.size() <= 500)) &&
+        data.status is string && data.status in ['submitted', 'reviewed'] &&
+        (!('guruFeedback' in data) || (data.guruFeedback is string && data.guruFeedback.size() <= 2000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('reviewedAt' in data) || data.reviewedAt is timestamp);
     }
 
     function isValidGalleryPhoto(data) {
@@ -216,10 +292,14 @@ service cloud.firestore {
       return ('examTier' in profData) && profData.examTier == 'senior';
     }
 
-    function studentCanReadBook(contentData) {
+    function isActiveEnrolledStudent() {
       return isVerifiedUser() &&
         exists(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.active == true;
+    }
+
+    function studentCanReadBook(contentData) {
+      return isActiveEnrolledStudent() &&
         contentData.level <= get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.level &&
         (
           isRegularContent(contentData) ||
@@ -334,7 +414,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().authorId == existing().authorId &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'level', 'phaseLabel', 'summary', 'hasPdf', 'pdfFileName', 'published', 'examOnly', 'examTier', 'updatedAt'
+          'title', 'level', 'phaseLabel', 'lessonType', 'lessonOrder', 'summary',
+          'hasPdf', 'pdfFileName', 'published', 'examOnly', 'examTier', 'updatedAt'
         ]);
       allow delete: if isValidId(bookId) && isAdmin();
     }
@@ -379,6 +460,130 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['chunkIndex', 'level', 'data']);
         allow delete: if isValidId(bookId) && isValidId(chunkId) && isAdmin();
       }
+    }
+
+    match /lessonProgress/{progressId} {
+      allow get: if isValidId(progressId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().studentUid == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isVerifiedUser() && resource.data.studentUid == request.auth.uid);
+      allow create: if isValidId(progressId) &&
+        isVerifiedUser() &&
+        isValidLessonProgress(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().studentUid == request.auth.uid &&
+        progressId == (request.auth.uid + '_' + incoming().bookId) &&
+        exists(/databases/$(database)/documents/textbookCatalog/$(incoming().bookId)) &&
+        get(/databases/$(database)/documents/textbookCatalog/$(incoming().bookId)).data.published == true &&
+        incoming().level == get(/databases/$(database)/documents/textbookCatalog/$(incoming().bookId)).data.level &&
+        (isAdmin() || studentCanReadBook(get(/databases/$(database)/documents/textbookCatalog/$(incoming().bookId)).data));
+      allow update: if isValidId(progressId) &&
+        isVerifiedUser() &&
+        isValidLessonProgress(incoming()) &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().bookId == existing().bookId &&
+        incoming().level == existing().level &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']);
+      allow delete: if isValidId(progressId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().studentUid == request.auth.uid)
+      );
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (
+        isAdmin() ||
+        (existing().published == true && isActiveEnrolledStudent())
+      );
+      allow list: if isAdmin() ||
+        (isVerifiedUser() && resource.data.published == true && isActiveEnrolledStudent());
+      allow create: if isValidId(announcementId) &&
+        isAdmin() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId) &&
+        isAdmin() &&
+        isValidAnnouncement(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'message', 'audience', 'pinned', 'published', 'updatedAt'
+        ]);
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /assignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && (
+        isAdmin() ||
+        (existing().published == true && studentCanReadBook(existing()))
+      );
+      allow list: if isAdmin() ||
+        (isVerifiedUser() && resource.data.published == true && isActiveEnrolledStudent());
+      allow create: if isValidId(assignmentId) &&
+        isAdmin() &&
+        isValidAssignment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(assignmentId) &&
+        isAdmin() &&
+        isValidAssignment(incoming()) &&
+        incoming().authorId == existing().authorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'level', 'examTier', 'assignmentType', 'instructions', 'dueLabel', 'published', 'updatedAt'
+        ]);
+      allow delete: if isValidId(assignmentId) && isAdmin();
+    }
+
+    match /assignmentSubmissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().studentUid == request.auth.uid)
+      );
+      allow list: if isAdmin() ||
+        (isVerifiedUser() && resource.data.studentUid == request.auth.uid);
+      allow create: if isValidId(submissionId) &&
+        isVerifiedUser() &&
+        isValidAssignmentSubmission(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        submissionId == (incoming().assignmentId + '_' + request.auth.uid) &&
+        incoming().studentUid == request.auth.uid &&
+        incoming().studentEmail == request.auth.token.email &&
+        incoming().status == 'submitted' &&
+        !('guruFeedback' in incoming()) &&
+        !('reviewedAt' in incoming()) &&
+        exists(/databases/$(database)/documents/assignments/$(incoming().assignmentId)) &&
+        get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.published == true &&
+        incoming().level == get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data.level &&
+        (isAdmin() || studentCanReadBook(get(/databases/$(database)/documents/assignments/$(incoming().assignmentId)).data));
+      allow update: if isValidId(submissionId) &&
+        isVerifiedUser() &&
+        isValidAssignmentSubmission(incoming()) &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().studentUid == existing().studentUid &&
+        incoming().studentEmail == existing().studentEmail &&
+        incoming().level == existing().level &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'guruFeedback', 'reviewedAt', 'updatedAt']) &&
+            (!('reviewedAt' in incoming()) || incoming().reviewedAt == request.time)) ||
+          (request.auth.uid == existing().studentUid &&
+            incoming().status == 'submitted' &&
+            isActiveEnrolledStudent() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['practiceNotes', 'recordingUrl', 'status', 'updatedAt']))
+        );
+      allow delete: if isValidId(submissionId) && isAdmin();
     }
 
     match /galleryPhotos/{photoId} {

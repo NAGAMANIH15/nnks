@@ -151,7 +151,7 @@
     },
     "TextbookCatalog": {
       "title": "TextbookCatalog",
-      "description": "Publicly listable textbook metadata for authenticated students (excludes protected textbook body and PDFs).",
+      "description": "Course lesson & textbook metadata for Nrutya Noopura Chintana LMS (excludes protected lesson body and PDFs).",
       "type": "object",
       "properties": {
         "title": {
@@ -166,6 +166,15 @@
           "type": "string",
           "minLength": 2,
           "maxLength": 80
+        },
+        "lessonType": {
+          "type": "string",
+          "enum": ["theory", "practical", "repertoire", "exam_prep"],
+          "description": "LMS curriculum category for the lesson."
+        },
+        "lessonOrder": {
+          "type": "integer",
+          "description": "Display order of the lesson within its level module (1-100)."
         },
         "summary": {
           "type": "string",
@@ -284,6 +293,218 @@
         }
       },
       "required": ["chunkIndex", "level", "data", "authorId"]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Per-student lesson completion record keyed by {studentUid}_{bookId}.",
+      "type": "object",
+      "properties": {
+        "studentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studentUid", "bookId", "level", "completed", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Guru studio notice or Karnataka State exam circular for active enrolled students.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 2000
+        },
+        "audience": {
+          "type": "string",
+          "enum": ["all", "junior", "senior"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["title", "message", "audience", "pinned", "published", "authorId", "createdAt", "updatedAt"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Level- and exam-gated Bharatanatyam practice (Riyaz) or theory assignment published by the Guru.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "level": {
+          "type": "integer"
+        },
+        "examTier": {
+          "type": "string",
+          "enum": ["none", "junior", "senior", "both"]
+        },
+        "assignmentType": {
+          "type": "string",
+          "enum": ["riyaz", "theory", "exam_mock"]
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 4000
+        },
+        "dueLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "level",
+        "examTier",
+        "assignmentType",
+        "instructions",
+        "dueLabel",
+        "published",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AssignmentSubmission": {
+      "title": "AssignmentSubmission",
+      "description": "Student practice submission and Guru feedback keyed by {assignmentId}_{studentUid}.",
+      "type": "object",
+      "properties": {
+        "assignmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "assignmentTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160
+        },
+        "studentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "studentEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "level": {
+          "type": "integer"
+        },
+        "practiceNotes": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 3000
+        },
+        "recordingUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "reviewed"]
+        },
+        "guruFeedback": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "reviewedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "assignmentId",
+        "assignmentTitle",
+        "studentUid",
+        "studentName",
+        "studentEmail",
+        "level",
+        "practiceNotes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "GalleryPhoto": {
       "title": "GalleryPhoto",
@@ -405,7 +626,7 @@
     },
     "/textbookCatalog/{bookId}": {
       "schema": { "$ref": "#/entities/TextbookCatalog" },
-      "description": "Syllabi metadata for Nrutya Noopura Chintana textbooks."
+      "description": "Syllabi metadata for Nrutya Noopura Chintana LMS lessons and textbooks."
     },
     "/textbookContent/{bookId}": {
       "schema": { "$ref": "#/entities/TextbookContent" },
@@ -414,6 +635,22 @@
     "/textbookContent/{bookId}/chunks/{chunkId}": {
       "schema": { "$ref": "#/entities/TextbookChunk" },
       "description": "Slice of a PDF textbook stored within Firestore document bounds."
+    },
+    "/lessonProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Student completion status per lesson ({studentUid}_{bookId})."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "Studio notices and Karnataka State exam circulars published by the Guru."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Level- and exam-gated Riyaz practice and theory assignments."
+    },
+    "/assignmentSubmissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/AssignmentSubmission" },
+      "description": "Student practice reflections, recording links, and Guru feedback ({assignmentId}_{studentUid})."
     },
     "/galleryPhotos/{photoId}": {
       "schema": { "$ref": "#/entities/GalleryPhoto" },
