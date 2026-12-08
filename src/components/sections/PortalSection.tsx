@@ -79,7 +79,8 @@ export const PortalSection: React.FC = () => {
   const [catalogBooks, setCatalogBooks] = useState<CatalogBook[]>([]);
   const [openedBook, setOpenedBook] = useState<OpenedBookContent | null>(null);
   const [bookLoadingId, setBookLoadingId] = useState<string | null>(null);
-  const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [pdfLoadingView, setPdfLoadingView] = useState(false);
+  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
   const [lessonProgress, setLessonProgress] = useState<LessonProgressItem[]>([]);
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [assignments, setAssignments] = useState<AssignmentItem[]>([]);
@@ -425,9 +426,29 @@ export const PortalSection: React.FC = () => {
     };
   }, [authReady, user, isAdmin]);
 
+  useEffect(() => {
+    return () => {
+      if (pdfViewerUrl) {
+        URL.revokeObjectURL(pdfViewerUrl);
+      }
+    };
+  }, [pdfViewerUrl]);
+
+  const handleCloseReader = () => {
+    if (pdfViewerUrl) {
+      URL.revokeObjectURL(pdfViewerUrl);
+      setPdfViewerUrl(null);
+    }
+    setOpenedBook(null);
+  };
+
   const handleOpenBook = async (book: CatalogBook) => {
     setPortalErrorMsg(null);
     setPortalStatusMsg(null);
+    if (pdfViewerUrl) {
+      URL.revokeObjectURL(pdfViewerUrl);
+      setPdfViewerUrl(null);
+    }
     setBookLoadingId(book.id);
     const path = `textbookContent/${book.id}`;
     try {
@@ -451,9 +472,14 @@ export const PortalSection: React.FC = () => {
     }
   };
 
-  const handleDownloadPdf = async (opened: OpenedBookContent) => {
+  const handleViewPdf = async (opened: OpenedBookContent) => {
     if (opened.pdfChunkCount <= 0) return;
-    setPdfDownloading(true);
+    if (pdfViewerUrl) {
+      URL.revokeObjectURL(pdfViewerUrl);
+      setPdfViewerUrl(null);
+      return;
+    }
+    setPdfLoadingView(true);
     setPortalErrorMsg(null);
     try {
       const chunks: string[] = [];
@@ -473,17 +499,11 @@ export const PortalSection: React.FC = () => {
       }
 
       const blobUrl = assemblePdfChunksToBlobUrl(chunks);
-      const link = document.createElement('a');
-      link.href = blobUrl;
-      link.download = opened.pdfFileName || `${opened.book.title}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      setPdfViewerUrl(blobUrl);
     } catch (err) {
-      setPortalErrorMsg(err instanceof Error ? err.message : 'Unable to assemble PDF file.');
+      setPortalErrorMsg(err instanceof Error ? err.message : 'Unable to open PDF viewer.');
     } finally {
-      setPdfDownloading(false);
+      setPdfLoadingView(false);
     }
   };
 
@@ -689,11 +709,11 @@ export const PortalSection: React.FC = () => {
                   01
                 </span>
                 <div>
-                  <h4 className="font-medium text-[#1C1917]">Structured 12-Level Theory & Notes</h4>
-                  <p className="mt-1 text-sm leading-relaxed text-[#57534E]">
-                    Study notes, slokas, mudra meanings, and downloadable PDFs are organized by
-                    level (1–12) plus dedicated Junior & Senior Karnataka State Exam tracks.
-                  </p>
+                    <h4 className="font-medium text-[#1C1917]">Structured 12-Level Theory & Notes</h4>
+                    <p className="mt-1 text-sm leading-relaxed text-[#57534E]">
+                      Study notes, slokas, mudra meanings, and view-only study PDFs are organized
+                      by level (1–12) plus dedicated Junior & Senior Karnataka State Exam tracks.
+                    </p>
                 </div>
               </li>
               <li className="flex gap-4 py-4">
@@ -893,14 +913,15 @@ export const PortalSection: React.FC = () => {
               catalogBooks={catalogBooks}
               openedBook={openedBook}
               bookLoadingId={bookLoadingId}
-              pdfDownloading={pdfDownloading}
+              pdfLoadingView={pdfLoadingView}
+              pdfViewerUrl={pdfViewerUrl}
               lessonProgress={lessonProgress}
               announcements={announcements}
               assignments={assignments}
               mySubmissions={submissions}
               onOpenBook={handleOpenBook}
-              onCloseReader={() => setOpenedBook(null)}
-              onDownloadPdf={handleDownloadPdf}
+              onCloseReader={handleCloseReader}
+              onViewPdf={handleViewPdf}
               onStatusMessage={setPortalStatusMsg}
               onErrorMessage={setPortalErrorMsg}
             />

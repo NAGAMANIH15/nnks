@@ -5,8 +5,8 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
-  Download,
   ExternalLink,
+  Eye,
   FileText,
   Lock,
   Send,
@@ -44,14 +44,15 @@ interface StudentLmsViewProps {
   catalogBooks: CatalogBook[];
   openedBook: OpenedBookContent | null;
   bookLoadingId: string | null;
-  pdfDownloading: boolean;
+  pdfLoadingView: boolean;
+  pdfViewerUrl: string | null;
   lessonProgress: LessonProgressItem[];
   announcements: AnnouncementItem[];
   assignments: AssignmentItem[];
   mySubmissions: AssignmentSubmissionItem[];
   onOpenBook: (book: CatalogBook) => Promise<void>;
   onCloseReader: () => void;
-  onDownloadPdf: (opened: OpenedBookContent) => Promise<void>;
+  onViewPdf: (opened: OpenedBookContent) => Promise<void>;
   onStatusMessage: (msg: string | null) => void;
   onErrorMessage: (msg: string | null) => void;
 }
@@ -65,14 +66,15 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
   catalogBooks,
   openedBook,
   bookLoadingId,
-  pdfDownloading,
+  pdfLoadingView,
+  pdfViewerUrl,
   lessonProgress,
   announcements,
   assignments,
   mySubmissions,
   onOpenBook,
   onCloseReader,
-  onDownloadPdf,
+  onViewPdf,
   onStatusMessage,
   onErrorMessage,
 }) => {
@@ -597,12 +599,18 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                     {openedBook.pdfChunkCount > 0 && (
                       <button
                         type="button"
-                        onClick={() => void onDownloadPdf(openedBook)}
-                        disabled={pdfDownloading}
+                        onClick={() => void onViewPdf(openedBook)}
+                        disabled={pdfLoadingView}
                         className="inline-flex min-h-[40px] items-center gap-1.5 border border-[#E5DDD0] bg-[#FAF7F2] px-4 py-2 text-xs font-medium text-[#1C1917] hover:border-[#7F1D1D] whitespace-nowrap"
                       >
-                        <Download size={14} aria-hidden="true" />
-                        <span>{pdfDownloading ? 'Preparing PDF...' : 'Download PDF'}</span>
+                        <Eye size={14} aria-hidden="true" />
+                        <span>
+                          {pdfLoadingView
+                            ? 'Loading PDF...'
+                            : pdfViewerUrl
+                            ? 'Hide PDF'
+                            : 'View Study PDF'}
+                        </span>
                       </button>
                     )}
 
@@ -628,14 +636,38 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="mt-6 max-w-prose whitespace-pre-wrap text-[15px] leading-[1.85] text-[#1C1917]">
+                <div
+                  onContextMenu={(e) => e.preventDefault()}
+                  onCopy={(e) => e.preventDefault()}
+                  onCut={(e) => e.preventDefault()}
+                  className="mt-6 max-w-prose select-none whitespace-pre-wrap text-[15px] leading-[1.85] text-[#1C1917]"
+                >
                   {openedBook.studyNotes}
                 </div>
 
+                {pdfViewerUrl && (
+                  <div
+                    onContextMenu={(e) => e.preventDefault()}
+                    className="mt-6 border border-[#E5DDD0] bg-[#FAF7F2]"
+                  >
+                    <div className="flex items-center justify-between border-b border-[#E5DDD0] px-4 py-2.5 text-xs text-[#57534E]">
+                      <span className="font-medium text-[#1C1917]">
+                        {openedBook.pdfFileName || `${openedBook.book.title}.pdf`}
+                      </span>
+                      <span>View-Only Mode · Downloads Disabled</span>
+                    </div>
+                    <iframe
+                      src={`${pdfViewerUrl}#toolbar=0&navpanes=0`}
+                      title={openedBook.book.title}
+                      className="h-[540px] w-full bg-white"
+                    />
+                  </div>
+                )}
+
                 <footer className="mt-8 border-t border-[#E5DDD0] pt-4 text-xs text-[#57534E]">
                   © Vidushi Nagamani H N · Nrutya Noopura Kala Shaale — Nrutya Noopura Chintana
-                  LMS. Study notes and notation are copyrighted institutional materials for enrolled
-                  students only.
+                  LMS. View-only study material for enrolled students; do not copy, download, or
+                  redistribute.
                 </footer>
               </article>
             ) : (
@@ -645,8 +677,8 @@ export const StudentLmsView: React.FC<StudentLmsViewProps> = ({
                   Select a Lesson to Open
                 </h4>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-[#57534E]">
-                  Choose any unlocked lesson from your Level 1–{effectiveLevel} curriculum path on
-                  the left to study the notes, download PDFs, and mark your progress.
+                  Choose any unlocked chapter from your Level 1–{effectiveLevel} theory path on the
+                  left to read your study notes and view attached PDFs right inside the portal.
                 </p>
               </div>
             )}

@@ -364,14 +364,24 @@ export const TUITION_BRACKETS: TuitionBracket[] = [
   { levels: 'Levels 11–12', phaseHint: 'Visharada · Noopura', monthlyFee: 2000, monthlyFeeFormatted: '₹2,000' },
 ];
 
+export const ONLINE_ONE_ON_ONE = {
+  batchName: 'Online One-on-One',
+  startingFee: 2500,
+  startingFeeFormatted: '₹2,500',
+  scopeHint: 'Personalized live 1:1 sessions',
+  note: 'Flexible schedule · Levels 1–12 & Exam Prep',
+};
+
 export const WEEKLY_COMBINATIONS = [
   'Wednesday + Saturday',
   'Sunday + Wednesday',
   'Saturday + Sunday',
+  'Online One-on-One',
 ];
 
 export const ADMISSION_NOTES = [
   'One-time admission ₹800.',
+  'Online One-on-One batch starts from ₹2,500/month.',
   'Fee review every two years (not an automatic increase).',
   'The fee increases at each successive two-level bracket.',
   'Exam fees, costumes, jewellery and special workshops charged separately.',

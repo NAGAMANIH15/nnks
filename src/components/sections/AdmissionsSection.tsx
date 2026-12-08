@@ -5,6 +5,7 @@ import {
   ADMISSION_NOTES,
   INSTITUTION_INFO,
   OFFICIAL_ASSETS,
+  ONLINE_ONE_ON_ONE,
   TUITION_BRACKETS,
   WEEKLY_COMBINATIONS,
 } from '../../data/brochureData';
@@ -29,7 +30,14 @@ export const AdmissionsSection: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
 
   const activeBracket = TUITION_BRACKETS[selectedBracketIndex];
-  const initialTotal = activeBracket.monthlyFee + 800;
+  const isOnlineOneOnOne = selectedBatch === ONLINE_ONE_ON_ONE.batchName;
+  const effectiveMonthlyFee = isOnlineOneOnOne
+    ? ONLINE_ONE_ON_ONE.startingFee
+    : activeBracket.monthlyFee;
+  const effectiveMonthlyFormatted = isOnlineOneOnOne
+    ? `From ${ONLINE_ONE_ON_ONE.startingFeeFormatted}`
+    : activeBracket.monthlyFeeFormatted;
+  const initialTotal = effectiveMonthlyFee + 800;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,7 +79,7 @@ export const AdmissionsSection: React.FC = () => {
         contact: trimmedContact,
         bracket: activeBracket.levels,
         batch: selectedBatch,
-        monthlyFee: activeBracket.monthlyFeeFormatted,
+        monthlyFee: effectiveMonthlyFormatted,
       });
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `admissionInquiries/${inquiryId}`);
@@ -111,11 +119,16 @@ export const AdmissionsSection: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-[#E5DDD0]">
                 {TUITION_BRACKETS.map((row, idx) => {
-                  const isActive = idx === selectedBracketIndex;
+                  const isActive = !isOnlineOneOnOne && idx === selectedBracketIndex;
                   return (
                     <tr
                       key={row.levels}
-                      onClick={() => setSelectedBracketIndex(idx)}
+                      onClick={() => {
+                        setSelectedBracketIndex(idx);
+                        if (isOnlineOneOnOne) {
+                          setSelectedBatch(WEEKLY_COMBINATIONS[0]);
+                        }
+                      }}
                       className={`cursor-pointer transition-colors duration-150 ${
                         isActive ? 'bg-[#7F1D1D]/5' : 'hover:bg-[#FAF7F2]'
                       }`}
@@ -132,6 +145,22 @@ export const AdmissionsSection: React.FC = () => {
                     </tr>
                   );
                 })}
+                <tr
+                  onClick={() => setSelectedBatch(ONLINE_ONE_ON_ONE.batchName)}
+                  className={`cursor-pointer transition-colors duration-150 ${
+                    isOnlineOneOnOne ? 'bg-[#7F1D1D]/5' : 'bg-[#FAF7F2]/60 hover:bg-[#FAF7F2]'
+                  }`}
+                >
+                  <td className="px-6 py-4 font-medium text-[#1C1917]">
+                    {ONLINE_ONE_ON_ONE.batchName}
+                  </td>
+                  <td className="px-6 py-4 font-serif italic text-[#57534E]">
+                    {ONLINE_ONE_ON_ONE.scopeHint}
+                  </td>
+                  <td className="px-6 py-4 text-right font-semibold text-[#7F1D1D] tabular-nums whitespace-nowrap">
+                    From {ONLINE_ONE_ON_ONE.startingFeeFormatted}
+                  </td>
+                </tr>
               </tbody>
             </table>
           </div>
@@ -155,14 +184,16 @@ export const AdmissionsSection: React.FC = () => {
 
             <section className="border border-[#E5DDD0] bg-white p-6">
               <h3 className="border-b border-[#E5DDD0] pb-3 font-serif text-xl font-semibold text-[#1C1917]">
-                Weekly Combinations
+                Batch Options
               </h3>
               <ul className="mt-4 divide-y divide-[#E5DDD0] text-sm">
                 {WEEKLY_COMBINATIONS.map((combo, idx) => (
-                  <li key={combo} className="flex items-center justify-between py-2.5 text-[#1C1917]">
+                  <li key={combo} className="flex items-center justify-between gap-2 py-2.5 text-[#1C1917]">
                     <span>{combo}</span>
-                    <span className="font-serif text-xs text-[#92400E] tabular-nums">
-                      Batch {idx + 1}
+                    <span className="font-serif text-xs text-[#92400E] tabular-nums whitespace-nowrap">
+                      {combo === ONLINE_ONE_ON_ONE.batchName
+                        ? `From ${ONLINE_ONE_ON_ONE.startingFeeFormatted}`
+                        : `Batch ${idx + 1}`}
                     </span>
                   </li>
                 ))}
@@ -211,9 +242,9 @@ export const AdmissionsSection: React.FC = () => {
 
               <div>
                 <span className="block text-xs font-medium uppercase tracking-[0.12em] text-[#57534E]">
-                  Preferred Weekly Combination
+                  Preferred Batch Format
                 </span>
-                <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
                   {WEEKLY_COMBINATIONS.map((combo) => {
                     const isPicked = selectedBatch === combo;
                     return (
@@ -227,7 +258,9 @@ export const AdmissionsSection: React.FC = () => {
                             : 'border-[#E5DDD0] bg-[#FAF7F2] text-[#1C1917] hover:border-[#92400E]'
                         }`}
                       >
-                        {combo}
+                        {combo === ONLINE_ONE_ON_ONE.batchName
+                          ? `${combo} (From ${ONLINE_ONE_ON_ONE.startingFeeFormatted})`
+                          : combo}
                       </button>
                     );
                   })}
@@ -237,9 +270,13 @@ export const AdmissionsSection: React.FC = () => {
               {/* Fee Summary Box */}
               <div className="border border-[#E5DDD0] bg-[#FAF7F2] p-4 text-sm">
                 <div className="flex justify-between py-1 text-[#57534E]">
-                  <span>Monthly Tuition ({activeBracket.levels})</span>
+                  <span>
+                    {isOnlineOneOnOne
+                      ? `Online One-on-One (${activeBracket.levels})`
+                      : `Monthly Tuition (${activeBracket.levels})`}
+                  </span>
                   <span className="font-medium text-[#1C1917] tabular-nums">
-                    {activeBracket.monthlyFeeFormatted}
+                    {effectiveMonthlyFormatted}
                   </span>
                 </div>
                 <div className="flex justify-between py-1 text-[#57534E]">
@@ -248,7 +285,9 @@ export const AdmissionsSection: React.FC = () => {
                 </div>
                 <div className="mt-2 flex justify-between border-t border-[#E5DDD0] pt-2.5 font-semibold text-[#7F1D1D]">
                   <span>First Month Total</span>
-                  <span className="tabular-nums">₹{initialTotal.toLocaleString('en-IN')}</span>
+                  <span className="tabular-nums">
+                    {isOnlineOneOnOne ? 'From ' : ''}₹{initialTotal.toLocaleString('en-IN')}
+                  </span>
                 </div>
               </div>
 
